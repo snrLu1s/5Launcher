@@ -31,7 +31,9 @@
     "play": "Play",
     "vanilla": "Vanilla",
     "started": "Steam is starting the game…",
-    "withProfile": "Play with \"{{name}}\""
+    "withProfile": "Play with \"{{name}}\"",
+    "inGame": "In game",
+    "starting": "Starting…"
   },
   "mods": {
     "noProfile": "Pick or create a profile on the left.",
@@ -202,7 +204,6 @@
     "history": "Revision history"
   },
   "logs": {
-    "soon": "The crash analyzer arrives in phase 4.",
     "launcherLogs": "Launcher logs",
     "open": "Open folder"
   },
@@ -219,7 +220,22 @@
     "removeDoorstop": "Remove Doorstop from the game folder",
     "interface": "Interface",
     "scanlines": "CRT effect (scanlines)",
-    "language": "Language"
+    "language": "Language",
+    "discord": "Show status in Discord",
+    "discordHint": "Profile, mod count and play time in your Discord status. Works while Discord is running; nothing is sent anywhere else.",
+    "storage": "Storage",
+    "cacheSize": "Mod cache: {{size}} · packages: {{count}}",
+    "unused": "Not needed by any profile or snapshot: {{size}} · packages: {{count}}",
+    "tempSize": "Temporary files: {{size}}",
+    "logsSize": "Launcher logs: {{size}} (kept for 7 days)",
+    "storageHint": "Mods in profiles are hard links into the cache, so the space used is less than the sum of profiles.",
+    "clean": "Clean up unused",
+    "cleanTitle": "Clean up cache",
+    "cleanMessage": "Delete {{count}} unused packages and temporary files ({{size}})? Profiles and snapshots are not affected; a mod needed again is downloaded again.",
+    "cleaned": "Freed {{size}}",
+    "updates": "Launcher updates",
+    "version": "Version {{version}}",
+    "checkUpdates": "Check for updates"
   },
   "errors": {
     "game_not_found": "Lethal Company was not found. Set the game folder in settings.",
@@ -245,7 +261,8 @@
     "sync_rate_limited": "Too many requests. Wait a minute.",
     "sync_too_large": "The build or configs are too large for the server.",
     "sync_invalid": "The server rejected the data: {{message}}",
-    "sync_server": "The sync server is unavailable. Try again later."
+    "sync_server": "The sync server is unavailable. Try again later.",
+    "cache_busy": "The cache is busy with an install or a cleanup. Wait for it to finish and try again."
   },
   "common": {
     "cancel": "Cancel",
@@ -386,5 +403,68 @@
     "outdated": "{{name}} has {{id}} {{version}} instead of {{expected}}",
     "playAnyway": "Play anyway",
     "syncAndPlay": "Sync and play"
+  },
+  "crash": {
+    "title": "Crash analysis",
+    "refresh": "Refresh",
+    "openLog": "Open log",
+    "copyReport": "Copy report",
+    "pickProfile": "Pick a profile on the left",
+    "noLog": "No log yet",
+    "noLogHint": "It appears after the game is started with this profile once.",
+    "session": "Last run: {{when}} · plugins loaded: {{count}}",
+    "clean": "No errors found",
+    "cleanHint": "If the game still misbehaves, open the log: everything the mods wrote is there.",
+    "suspect": "Likely culprit:",
+    "disableMod": "Disable mod",
+    "modDisabled": "{{name}} disabled",
+    "showLog": "Log",
+    "hideLog": "Hide",
+    "line": "line {{line}}",
+    "details": "Details",
+    "noticeTitle": "The game closed with errors",
+    "noticeHint_one": "{{count}} error in the log of the last session:",
+    "noticeHint_other": "{{count}} errors in the log of the last session:",
+    "severity": {
+      "error": "error",
+      "warning": "warning"
+    },
+    "kind": {
+      "missingDependency": "{{plugin}} did not load: missing dependencies — {{dependencies}}",
+      "incompatible": "{{plugin}} is incompatible with {{with}}",
+      "loadFailed": "{{plugin}} did not load: {{error}}",
+      "patchFailed": "A patch failed: {{detail}}",
+      "exception": "{{exception}}: {{message}}",
+      "olderDuplicate": "{{plugin}} is installed twice; the older copy was skipped",
+      "gameCrashed": "The game crashed (Unity crash)",
+      "outOfMemory": "The game ran out of memory"
+    },
+    "hint": {
+      "missingDependency": "Install the missing mod or update this one — build problems show on the Mods tab.",
+      "incompatible": "These mods do not work together. Disable one of them.",
+      "loadFailed": "Usually a mod built for another version of the game or its dependencies. Update or disable it.",
+      "patchFailed": "The mod does not fit this game version, or clashes with another mod changing the same code.",
+      "exception": "An error inside the mod. If it repeats a lot or the game breaks, disable the mod and try again.",
+      "olderDuplicate": "Remove the extra copy.",
+      "gameCrashed": "Details are in Player.log. If it keeps crashing, roll the profile back to a snapshot before the last changes.",
+      "outOfMemory": "Too many heavy mods or too little RAM. Close other programs or drop some mods."
+    }
+  },
+  "update": {
+    "title": "Version {{version}} is available",
+    "current": "Installed: {{version}}",
+    "install": "Update and restart",
+    "later": "Later",
+    "downloading": "Downloading the update… {{percent}}%",
+    "upToDate": "You have the latest version",
+    "failed": "Could not update: {{message}}",
+    "checkFailed": "Could not check for updates. Check your connection and try later. ({{message}})"
+  },
+  "discord": {
+    "launcher": "In the launcher",
+    "playing": "Playing: {{name}}",
+    "vanilla": "Playing without mods",
+    "group": "group {{name}}",
+    "button": "Get 5Launcher"
   }
 }

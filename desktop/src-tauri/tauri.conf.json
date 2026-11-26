@@ -26,18 +26,40 @@
   },
   "plugins": {
     "deep-link": {
-      "desktop": { "schemes": ["5launcher"] }
+      "desktop": {
+        "schemes": [
+          "5launcher"
+        ]
+      }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhGODcwNDk0OTI2NThFRDcKUldUWGptV1NsQVNIajZzbmkvTU5zOTFScit5TkVlZHA1cHc3ZlB6dmJ3K1Y0WFJwMVV0WGpYRFUK",
+      "endpoints": [
+        "https://github.com/snrLu1s/5Launcher/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }

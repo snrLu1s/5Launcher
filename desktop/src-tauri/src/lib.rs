@@ -1,4 +1,7 @@
+mod cache;
+mod crash;
 mod db;
+mod discord;
 mod error;
 mod fsutil;
 mod game;
@@ -28,6 +31,8 @@ pub struct AppState {
     pub jobs: Arc<Jobs>,
     pub busy: Arc<BusyProfiles>,
     pub listing_refresh: tokio::sync::Mutex<()>,
+    pub cache_gate: Arc<cache::CacheGate>,
+    pub game_watch: Arc<game::watch::GameWatch>,
 }
 
 /// Two operations on the same profile at once would race on its files and lock.
@@ -62,7 +67,7 @@ fn build_state(app: &tauri::App) -> Result<AppState, Box<dyn std::error::Error>>
         .connect_timeout(std::time::Duration::from_secs(15))
         .build()?;
     recover_interrupted_installs(&paths);
-    Ok(AppState { paths, db, http, jobs: Arc::default(), busy: Arc::default(), listing_refresh: Default::default() })
+    Ok(AppState { paths, db, http, jobs: Arc::default(), busy: Arc::default(), listing_refresh: Default::default(), cache_gate: Arc::default(), game_watch: Arc::default() })
 }
 
 fn recover_interrupted_installs(paths: &AppPaths) {
@@ -92,11 +97,16 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let log_dir = app.path().app_data_dir()?.join("logs");
             std::fs::create_dir_all(&log_dir)?;
             logs::init(&log_dir);
-            app.manage(build_state(app)?);
+            let state = build_state(app)?;
+            app.manage(Arc::clone(&state.game_watch));
+            app.manage(state);
+            app.manage(discord::Discord::default());
             app.manage(links::LaunchLink(std::sync::Mutex::new(links::find(std::env::args()))));
             // Installers register the scheme; this covers dev builds and portable copies.
             #[cfg(any(windows, target_os = "linux"))]
@@ -112,6 +122,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             links::take_launch_link,
             game::game_info,
+            game::watch::game_state,
+            crash::analyze_crash,
+            cache::cache_usage,
+            cache::clean_cache,
+            discord::discord_set,
             game::set_game_dir,
             game::set_active_profile,
             game::launch_game,

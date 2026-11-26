@@ -215,3 +215,34 @@ Checked live against the deployed server. The launcher was one player; a script 
 5. Friend2 created "Friend crew" with MoreCompany disabled. Opening `5launcher://join/<code>` from Windows brought the launcher to the Group screen with the code filled in. Joining created the "Friend crew" profile and installed the build.
 6. Friend2 published revision #2 without MoreCompany. The launcher applied it on its own and showed "− MoreCompany 1.14.0". The group card then showed "matches the group build".
 7. Proposed LethalLib to "Friend crew" from the Thunderstore context menu. Friend2 saw the proposal with Host's vote.
+
+## Phase 4 — crash analyzer, Discord, storage, updates
+
+- **Crash analyzer** (Logs tab): reads the profile's `BepInEx/LogOutput.log` and, when it was written in the same session, Unity's `Player.log`. It looks for:
+  - plugins that did not load: missing dependencies, incompatibilities, load errors;
+  - failed Harmony patches;
+  - exceptions;
+  - duplicate plugin versions;
+  - native Unity crashes and running out of memory.
+
+  Repeated exceptions are grouped (`×N`). Each finding names the likely mod: the log source, or the first stack frame that belongs to an installed mod, matched by Thunderstore name or DLL name. BepInEx, Harmony and Unity frames never take the blame. A finding has a plain-language hint, the original log lines, and "Disable mod". When a game started from the launcher exits with errors, a dialog offers to open the analysis.
+- **Game tracking**: after "Play", the launcher waits for `Lethal Company.exe` and follows it until it exits. Play turns into "In game", and the group heartbeat reports `playing`.
+- **Discord Rich Presence** (Application ID `1575548471828549755`, on by default, can be turned off in Settings). It shows "In the launcher" or "Playing: <profile>", the mod count, the group, and the time in game, plus a "Get 5Launcher" button. The texts follow the UI language. Everything goes over Discord's local IPC; if Discord is started later, the launcher connects within 15 s.
+- **Storage** (Settings): shows the size of the mod cache, the packages that no profile and no snapshot uses, temporary files, and logs. "Clean up unused" deletes only those packages and temporary files. It cannot run at the same time as an install, because both use the shared cache.
+- **Updates**: Tauri updater with signed update files. The launcher checks `releases/latest/download/latest.json` 5 s after start and from Settings → "Check for updates", then downloads with a progress bar and restarts.
+
+### Releasing
+
+1. Bump the version in `desktop/package.json`, `desktop/src-tauri/Cargo.toml` and `desktop/src-tauri/tauri.conf.json`.
+2. Commit, then `git tag vX.Y.Z` and `git push --tags`.
+3. `.github/workflows/release.yml` builds the NSIS `.exe` and the `.msi`, signs the update files, and uploads everything with `latest.json` to a **draft** release. The draft becomes visible to the launcher once it is published.
+
+The updater signing key is `%USERPROFILE%\.tauri\5launcher.key`, and its password is in `5launcher.key.password` next to it. Both are also stored as the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and neither is in the repository. **Back the key up**: without it, installed launchers can never receive another update. Only the public key is in `tauri.conf.json`.
+
+The installers are not code-signed, so Windows SmartScreen warns on first run. The user guide for friends is in [docs/FRIENDS.md](docs/FRIENDS.md).
+
+Checked live:
+- On a real BepInEx log the analyzer reports "No errors found". On a log with a missing dependency, a repeated `NullReferenceException` inside MoreCompany, and a skipped duplicate, it shows 3 findings, `×2`, and MoreCompany as the culprit.
+- Launched `pip`: the button switched to "In game" 2 s later. After the game was closed, the launcher logged the exit and the button came back.
+- Discord: the launcher connected and Discord accepted the activity with no error reply (the reply is now read and logged).
+- Settings show 9 cached packages and 0 unused. Cleaning is covered by a unit test (`cache::tests`), so the real cache was not touched.

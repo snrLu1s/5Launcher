@@ -313,3 +313,54 @@ export interface ConfigMarks {
   keys: LocalKey[];
   groupId: string | null;
 }
+
+export type Problem =
+  | { kind: "missingDependency"; plugin: string; dependencies: string }
+  | { kind: "incompatible"; plugin: string; with: string }
+  | { kind: "loadFailed"; plugin: string; error: string }
+  | { kind: "patchFailed"; detail: string }
+  | { kind: "exception"; exception: string; message: string }
+  | { kind: "olderDuplicate"; plugin: string }
+  | { kind: "gameCrashed" }
+  | { kind: "outOfMemory" };
+
+export type Finding = Problem & {
+  severity: "error" | "warning";
+  modId: string | null;
+  count: number;
+  line: number;
+  excerpt: string;
+};
+
+export interface CrashReport {
+  logPath: string;
+  playerLogPath: string | null;
+  exists: boolean;
+  writtenAt: number | null;
+  pluginsLoaded: number;
+  findings: Finding[];
+}
+
+export interface CacheUsage {
+  archivesBytes: number;
+  extractedBytes: number;
+  packages: number;
+  unusedPackages: number;
+  unusedBytes: number;
+  tempBytes: number;
+  logsBytes: number;
+}
+
+export interface GameRun {
+  profileId: string | null;
+  running: boolean;
+  startedAt: number | null;
+  exited: boolean;
+}
+
+export interface DiscordPresence {
+  details: string;
+  state: string | null;
+  startedAt: number | null;
+  button: string | null;
+}

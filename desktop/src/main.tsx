@@ -11,15 +11,17 @@ import { Header } from "./components/Header";
 import { InstallDialog } from "./components/InstallDialog";
 import { JobBar } from "./components/JobBar";
 import { PreflightDialog, SyncNoticeDialog } from "./components/SyncDialogs";
+import { CrashNoticeDialog, UpdateDialog, useUpdateCheck } from "./components/SystemDialogs";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import { UpdatesDialog } from "./components/UpdatesDialog";
+import { useDiscordPresence, useGameWatch } from "./lib/game";
 import { useBackgroundListingRefresh } from "./lib/listing";
 import { useSyncBackground } from "./lib/sync";
 import { BrowseScreen } from "./screens/BrowseScreen";
 import { ModsScreen } from "./screens/ModsScreen";
 import { GroupScreen } from "./screens/GroupScreen";
-import { LogsScreen } from "./screens/Placeholders";
+import { LogsScreen } from "./screens/LogsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { type Screen, useUi } from "./stores/ui";
 
@@ -45,6 +47,9 @@ function App() {
   const { screen, scanlines } = useUi();
   useBackgroundListingRefresh();
   useSyncBackground();
+  useGameWatch();
+  useDiscordPresence();
+  useUpdateCheck();
   const Current = SCREENS[screen];
 
   return (
@@ -62,6 +67,8 @@ function App() {
       <ImportDialog />
       <SyncNoticeDialog />
       <PreflightDialog />
+      <CrashNoticeDialog />
+      <UpdateDialog />
       <DropZone />
       <DialogHost />
       <ContextMenuHost />

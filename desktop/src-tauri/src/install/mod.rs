@@ -85,6 +85,7 @@ pub async fn materialize(
     keep: Vec<LockedMod>,
     job: &Job,
 ) -> AppResult<Lock> {
+    let _cache = state.cache_gate.enter()?;
     let mut mods = keep;
     let total = target.len() as u64;
     for (index, item) in target.iter().enumerate() {
@@ -207,6 +208,8 @@ mod live_tests {
             jobs: Default::default(),
             busy: Default::default(),
             listing_refresh: Default::default(),
+            cache_gate: Default::default(),
+            game_watch: Default::default(),
         };
         let job = Job::detached();
         let refreshed = listing::refresh(&state.http, &state.paths.database(), &state.db, &job).await.unwrap();

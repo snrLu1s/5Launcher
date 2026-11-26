@@ -9,6 +9,7 @@ import i18n from "../i18n";
 import { useUi } from "../stores/ui";
 import { refreshProfiles } from "./actions";
 import { errorText, isCancelled } from "./errors";
+import { isPlaying } from "./game";
 import { runJob } from "./jobs";
 
 const HEARTBEAT_MS = 60_000;
@@ -20,7 +21,7 @@ export function afterSync(queryClient: QueryClient, groupId: string, profileId?:
   for (const key of ["syncStatus", "group", "presence", "history"]) queryClient.invalidateQueries({ queryKey: [key, groupId] });
   queryClient.invalidateQueries({ queryKey: ["account"] });
   syncApi
-    .heartbeat(groupId, false)
+    .heartbeat(groupId, isPlaying())
     .then(() => queryClient.invalidateQueries({ queryKey: ["presence", groupId] }))
     .catch(() => {});
 }
@@ -104,7 +105,7 @@ export function useSyncBackground() {
 
   useEffect(() => {
     if (!account || !groupIds) return;
-    const beat = () => account.groups.forEach((group) => syncApi.heartbeat(group.id, false).catch(() => {}));
+    const beat = () => account.groups.forEach((group) => syncApi.heartbeat(group.id, isPlaying()).catch(() => {}));
     const check = () => checkGroups(account, queryClient);
     beat();
     check();

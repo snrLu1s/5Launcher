@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { profileActions } from "../lib/actions";
+import { useGame } from "../lib/game";
 import { type Screen, useUi } from "../stores/ui";
 import { useProfiles } from "./Sidebar";
 import { Button } from "./ui";
@@ -10,6 +11,7 @@ export function Header() {
   const { t } = useTranslation();
   const { screen, setScreen, profileId } = useUi();
   const profile = useProfiles().data?.find((p) => p.id === profileId);
+  const run = useGame((state) => state.run);
 
   return (
     <header className="flex items-stretch border-b border-line bg-panel/90">
@@ -32,15 +34,17 @@ export function Header() {
         ))}
       </nav>
       <div className="flex items-center gap-2 px-4">
-        <Button onClick={() => profileActions.launch(null)}>{t("play.vanilla")}</Button>
+        <Button disabled={!!run} onClick={() => profileActions.launch(null)}>
+          {t("play.vanilla")}
+        </Button>
         <Button
           variant="primary"
           className="min-w-36 px-6 py-2 text-sm"
-          disabled={!profileId}
+          disabled={!profileId || !!run}
           title={profile ? t("play.withProfile", { name: profile.name }) : undefined}
           onClick={() => profileActions.launch(profileId)}
         >
-          {`▶ ${t("play.play")}`}
+          {run ? (run.running ? `● ${t("play.inGame")}` : t("play.starting")) : `▶ ${t("play.play")}`}
         </Button>
       </div>
     </header>

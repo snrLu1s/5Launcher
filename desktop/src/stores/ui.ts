@@ -8,6 +8,7 @@ interface UiState {
   screen: Screen;
   profileId: string | null;
   scanlines: boolean;
+  discord: boolean;
   toast: string | null;
   renamingProfileId: string | null;
   profileTab: ProfileTab;
@@ -18,6 +19,7 @@ interface UiState {
   setScreen: (screen: Screen) => void;
   setProfileId: (id: string | null) => void;
   setScanlines: (enabled: boolean) => void;
+  setDiscord: (enabled: boolean) => void;
   showToast: (message: string | null) => void;
 }
 
@@ -27,6 +29,7 @@ export const useUi = create<UiState>()(
       screen: "mods",
       profileId: null,
       scanlines: true,
+      discord: true,
       toast: null,
       renamingProfileId: null,
       profileTab: "mods",
@@ -37,8 +40,9 @@ export const useUi = create<UiState>()(
       setScreen: (screen) => set({ screen }),
       setProfileId: (profileId) => set({ profileId, configPath: null }),
       setScanlines: (scanlines) => set({ scanlines }),
+      setDiscord: (discord) => set({ discord }),
       showToast: (toast) => set({ toast }),
     }),
-    { name: "ui", partialize: (state) => ({ scanlines: state.scanlines, profileId: state.profileId }) },
+    { name: "ui", partialize: (state) => ({ scanlines: state.scanlines, discord: state.discord, profileId: state.profileId }) },
   ),
 );

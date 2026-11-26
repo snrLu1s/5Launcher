@@ -12,6 +12,8 @@ pub enum AppError {
     ProfileExists(String),
     #[error("Another operation is already running for this profile.")]
     ProfileBusy,
+    #[error("The mod cache is being cleaned or used right now.")]
+    CacheBusy,
     #[error("Invalid name.")]
     InvalidName,
     #[error("Package not found on Thunderstore: {0}")]
@@ -48,6 +50,7 @@ impl AppError {
             Self::ProfileNotFound(_) => "profile_not_found",
             Self::ProfileExists(_) => "profile_exists",
             Self::ProfileBusy => "profile_busy",
+            Self::CacheBusy => "cache_busy",
             Self::InvalidName => "invalid_name",
             Self::PackageNotFound(_) => "package_not_found",
             Self::ListingEmpty => "listing_empty",

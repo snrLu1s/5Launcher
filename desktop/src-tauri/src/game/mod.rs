@@ -1,12 +1,13 @@
 pub mod doorstop;
 pub mod steam;
 pub mod vdf;
+pub mod watch;
 
 use std::path::PathBuf;
 use std::process::Command;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::error::{AppError, AppResult};
 use crate::AppState;
@@ -67,7 +68,7 @@ pub fn remove_doorstop(state: State<'_, AppState>) -> AppResult<()> {
 
 /// `profile_id = None` starts the game without mods.
 #[tauri::command(async)]
-pub fn launch_game(state: State<'_, AppState>, profile_id: Option<String>) -> AppResult<()> {
+pub fn launch_game(app: AppHandle, state: State<'_, AppState>, profile_id: Option<String>) -> AppResult<()> {
     let steam_dir = steam::find_steam().ok_or(AppError::SteamNotFound)?;
     let game = game_dir(&state)?.ok_or(AppError::GameNotFound)?;
 
@@ -89,5 +90,6 @@ pub fn launch_game(state: State<'_, AppState>, profile_id: Option<String>) -> Ap
         .args(&args)
         .spawn()
         .map_err(|err| AppError::Other(format!("Could not start Steam: {err}")))?;
+    watch::follow(app, std::sync::Arc::clone(&state.game_watch), profile_id);
     Ok(())
 }
