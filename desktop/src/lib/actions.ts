@@ -5,6 +5,7 @@ import { api } from "../api";
 import type { PackageDetails, Profile, ProfileMod } from "../api/types";
 import { confirmAction, showCode } from "../components/Dialogs";
 import { requestInstall } from "../components/InstallDialog";
+import { launchWithPreflight } from "../components/SyncDialogs";
 import i18n from "../i18n";
 import { useUi } from "../stores/ui";
 import { errorText, isCancelled } from "./errors";
@@ -32,11 +33,7 @@ export function refreshProfiles(queryClient: QueryClient, profileId?: string) {
 }
 
 export const profileActions = {
-  launch: (profileId: string | null) =>
-    attempt(async () => {
-      await api.launchGame(profileId);
-      useUi.getState().showToast(t("play.started"));
-    }),
+  launch: (profileId: string | null) => launchWithPreflight(profileId),
 
   openFolder: (profile: Profile) => attempt(() => openPath(profile.path)),
 

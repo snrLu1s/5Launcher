@@ -92,7 +92,9 @@
     "copyId": "Copy ID",
     "loadingHint": "Downloading the mod list from Thunderstore, this takes about a minute.",
     "noResultsHint": "Try another query or clear the category.",
-    "pickPackageHint": "Right-click a mod for quick actions."
+    "pickPackageHint": "Right-click a mod for quick actions.",
+    "propose": "Propose to group",
+    "proposed": "Proposed in “{{name}}”"
   },
   "plan": {
     "title": "What will change",
@@ -123,8 +125,81 @@
     }
   },
   "group": {
-    "soon": "Syncing with friends arrives in phase 3.",
-    "soonHint": "A shared build, config sync and voting for mods."
+    "syncing": "Syncing with “{{name}}”",
+    "synced": "Build of “{{name}}” applied",
+    "updatedTitle": "“{{name}}” updated the build",
+    "availableTitle": "New build in “{{name}}”",
+    "revisionBy": "Revision #{{rev}} · {{author}} · {{when}}",
+    "later": "Later",
+    "apply": "Apply",
+    "noGroups": "You are not in a group yet",
+    "noGroupsHint": "Join with a code from a friend or create your own group at the bottom left.",
+    "signInTitle": "Play with friends",
+    "signInHint": "One build for the whole crew: someone publishes, everyone else gets it automatically.",
+    "newAccount": "New account",
+    "nickname": "Nickname",
+    "start": "Start",
+    "linkDevice": "I already have an account on another PC",
+    "linkDeviceHint": "On that PC open Group → Another device and enter the code here.",
+    "link": "Link",
+    "privacy": "The server stores only your nickname, the build and configs. No telemetry, no passwords.",
+    "you": "you",
+    "rename": "Change nickname",
+    "renamePrompt": "New nickname",
+    "anotherDevice": "Another device",
+    "signOut": "Sign out",
+    "signOutMessage": "This device will be unlinked. Profiles stay. You can come back with a link code from another device — otherwise the account is lost.",
+    "linkCodeHint": "Code valid for 10 minutes:",
+    "joinByCode": "Join by code",
+    "join": "Join",
+    "create": "Create group",
+    "groupName": "Group name",
+    "pickProfile": "Pick a profile",
+    "roles": {
+      "owner": "owner",
+      "admin": "admin",
+      "member": "member"
+    },
+    "invite": "Invite",
+    "copyCode": "Code",
+    "copyLink": "Link",
+    "rotate": "New code",
+    "rotateMessage": "The old code and link stop working. Existing members stay.",
+    "build": "Group build",
+    "localProfile": "Local profile",
+    "bindHint": "Pick the profile that receives the group build.",
+    "noBuild": "Admins have not published a build yet.",
+    "noBuildAdmin": "No build yet — publish your profile.",
+    "inSync": "“{{name}}” matches the group build",
+    "differs": "Differs:",
+    "pull": "Apply",
+    "publish": "Publish",
+    "publishHint": "Sends the mods and configs of “{{name}}” to the whole group.",
+    "publishTitle": "Publish build",
+    "publishStale": "Someone published a new revision meanwhile. Apply it first, then publish.",
+    "publishMessage": "What changed (optional)",
+    "published": "Published revision #{{rev}}",
+    "members": "Members · {{count}}",
+    "online": "online",
+    "offline": "offline",
+    "leave": "Leave group",
+    "kick": "Remove",
+    "leaveMessage": "Leave “{{name}}”? The profile stays but stops syncing.",
+    "kickMessage": "Remove {{name}} from the group?",
+    "demote": "Remove admin",
+    "promote": "Make admin",
+    "neverSeen": "never seen",
+    "matches": "build matches",
+    "proposals": "Mod proposals",
+    "noProposals": "No proposals yet.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "status": {
+      "approved": "approved",
+      "rejected": "rejected"
+    },
+    "proposeHint": "To propose a mod: right-click it on the Thunderstore tab → Propose to group.",
+    "history": "Revision history"
   },
   "logs": {
     "soon": "The crash analyzer arrives in phase 4.",
@@ -161,12 +236,22 @@
     "cancelled": "Cancelled.",
     "network": "Can't reach Thunderstore. Check your connection.",
     "io": "Disk error: {{message}}",
-    "unknown": "Something went wrong: {{message}}"
+    "unknown": "Something went wrong: {{message}}",
+    "sync_not_signed_in": "Sign in on the Group tab first.",
+    "sync_unauthorized": "This device is no longer linked. Sign in again.",
+    "sync_forbidden": "You lack permission for that.",
+    "sync_not_found": "Not found: wrong code or the group was deleted.",
+    "sync_conflict": "Someone else just changed the build. Apply the latest revision and try again.",
+    "sync_rate_limited": "Too many requests. Wait a minute.",
+    "sync_too_large": "The build or configs are too large for the server.",
+    "sync_invalid": "The server rejected the data: {{message}}",
+    "sync_server": "The sync server is unavailable. Try again later."
   },
   "common": {
     "cancel": "Cancel",
     "close": "Close",
-    "copied": "Copied: {{text}}"
+    "copied": "Copied: {{text}}",
+    "ok": "OK"
   },
   "dialogs": {
     "codeTitle": "Code for \"{{name}}\"",
@@ -217,7 +302,12 @@
     "unsaved_one": "{{count}} change",
     "unsaved_other": "{{count}} changes",
     "saved": "Config saved",
-    "resetTo": "Reset to default: {{value}}"
+    "resetTo": "Reset to default: {{value}}",
+    "localFile": "Local file",
+    "localFileHint": "This file is not sent to the group and not overwritten by sync.",
+    "fileIsLocal": "Local file: group sync leaves it alone.",
+    "keyLocal": "Local setting — not synced. Click to share it again.",
+    "keyShared": "Shared group setting. Click to keep your own value."
   },
   "snapshots": {
     "hint": "A snapshot is the exact mod versions plus a copy of the configs. One is taken before every install, update and removal; the last 10 are kept.",
@@ -237,7 +327,8 @@
       "install": "install",
       "update": "update",
       "uninstall": "removal",
-      "rollback": "before rollback"
+      "rollback": "before rollback",
+      "sync": "sync"
     }
   },
   "updates": {
@@ -272,5 +363,28 @@
     "clientShort": "client",
     "manual": "Set manually",
     "fromCategories": "Based on Thunderstore categories"
+  },
+  "diff": {
+    "added_one": "+{{count}} mod",
+    "added_other": "+{{count}} mods",
+    "removed_one": "−{{count}} mod",
+    "removed_other": "−{{count}} mods",
+    "updated_one": "{{count}} update",
+    "updated_other": "{{count}} updates",
+    "toggled_one": "{{count}} on/off",
+    "toggled_other": "{{count}} on/off",
+    "configs_one": "{{count}} config",
+    "configs_other": "{{count}} configs",
+    "nothing": "No differences"
+  },
+  "preflight": {
+    "title": "Pre-game check",
+    "mineDiffers": "Your build differs from “{{name}}”:",
+    "friendsDiffer": "Online friends have a different build — expect desyncs and crashes:",
+    "extra": "{{name}} has extra {{id}} {{version}}",
+    "missing": "{{name}} is missing {{id}}",
+    "outdated": "{{name}} has {{id}} {{version}} instead of {{expected}}",
+    "playAnyway": "Play anyway",
+    "syncAndPlay": "Sync and play"
   }
 }

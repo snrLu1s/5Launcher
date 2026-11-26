@@ -220,3 +220,96 @@ export interface ConfigChange {
   key: string;
   value: string;
 }
+
+export type GroupRole = "owner" | "admin" | "member";
+
+export interface GroupSummary {
+  id: string;
+  name: string;
+  role: GroupRole;
+  rev: number;
+}
+
+export interface Account {
+  userId: string;
+  nickname: string;
+  groups: GroupSummary[];
+}
+
+export interface GroupMember {
+  userId: string;
+  nickname: string;
+  role: GroupRole;
+  joinedAt: number;
+}
+
+export interface GroupDetails {
+  group: { id: string; name: string; rev: number; role: GroupRole; inviteCode: string | null; members: GroupMember[] };
+  profileId: string | null;
+  appliedRev: number;
+}
+
+export interface SyncStatus {
+  profileId: string;
+  appliedRev: number;
+  remote: { rev: number; author: string; message: string; createdAt: number; lockHash: string } | null;
+  diff: LockDiff;
+  configChanges: string[];
+  upToDate: boolean;
+}
+
+export interface PublishPreview {
+  baseRev: number;
+  remoteRev: number;
+  diff: LockDiff;
+  configChanges: string[];
+}
+
+export interface HistoryItem {
+  rev: number;
+  lockHash: string;
+  message: string;
+  createdAt: number;
+  author: string;
+}
+
+export interface Mismatch {
+  id: string;
+  theirs: string | null;
+  expected: string | null;
+}
+
+export interface MemberState {
+  userId: string;
+  nickname: string;
+  status: "online" | "playing";
+  online: boolean;
+  updatedAt: number;
+  matchesBuild: boolean;
+  mismatches: Mismatch[];
+}
+
+export interface Proposal {
+  id: string;
+  packageId: string;
+  version: string;
+  note: string;
+  status: "open" | "approved" | "rejected";
+  createdAt: number;
+  author: string;
+  up: number;
+  down: number;
+  myVote: number;
+}
+
+export interface LocalKey {
+  path: string;
+  section: string;
+  key: string;
+}
+
+export interface ConfigMarks {
+  files: string[];
+  keys: LocalKey[];
+  groupId: string | null;
+}

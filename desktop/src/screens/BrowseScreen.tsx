@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
+import { syncApi } from "../api/sync";
 import type { PackageSummary, SortOrder } from "../api/types";
 import { contextMenuHandler, type MenuItem } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
@@ -11,7 +12,9 @@ import { useProfiles } from "../components/Sidebar";
 import { Button, EmptyState, ModIcon, RowSkeletons, Skeleton, Tag } from "../components/ui";
 import { copyText, modActions } from "../lib/actions";
 import { formatBytes, formatCount, formatDate, formatDateTime } from "../lib/format";
+import { errorText } from "../lib/errors";
 import { useListingRefresh } from "../lib/listing";
+import { useAccount } from "../lib/sync";
 import { useUi } from "../stores/ui";
 
 const PAGE_SIZE = 50;
@@ -22,6 +25,15 @@ function usePackageMenu() {
   const profiles = useProfiles().data ?? [];
   const { profileId, showToast } = useUi();
   const current = profiles.find((profile) => profile.id === profileId);
+  const groups = useAccount().data?.groups ?? [];
+  const propose = async (groupId: string, groupName: string, item: PackageSummary) => {
+    try {
+      await syncApi.propose(groupId, item.fullName, item.latest, "");
+      showToast(t("browse.proposed", { name: groupName }));
+    } catch (error) {
+      showToast(errorText(error));
+    }
+  };
 
   return (item: PackageSummary): MenuItem[] => [
     {
@@ -40,6 +52,15 @@ function usePackageMenu() {
         onSelect: () => requestInstall(profile.id, [{ id: item.fullName }]),
       })),
     },
+    ...(groups.length
+      ? [
+          {
+            label: t("browse.propose"),
+            icon: "☍",
+            children: groups.map((group) => ({ label: group.name, onSelect: () => propose(group.id, group.name, item) })),
+          },
+        ]
+      : []),
     { separator: true },
     { label: t("browse.openOnSite"), icon: "↗", onSelect: () => modActions.openOnSite(item.packageUrl) },
     {

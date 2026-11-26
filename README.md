@@ -1,8 +1,9 @@
 # 5Launcher
 
-Mod launcher for Lethal Company with Thunderstore profiles and (soon) build syncing inside a group of friends.
+Mod launcher for Lethal Company with Thunderstore profiles and build syncing inside a group of friends.
 
 - `desktop/` — Tauri 2 app (Rust backend in `src-tauri`, React + TypeScript + Tailwind frontend in `src`)
+- `server/` — sync server: Cloudflare Worker (TypeScript) + D1
 - `assets/icon.png` — source icon; `npx tauri icon ../assets/icon.png` regenerates `desktop/src-tauri/icons`
 
 ## Development
@@ -154,3 +155,63 @@ Checked live on a test profile:
 3. Toggle two settings in `BepInEx.cfg`. The diff against the snapshot copy is exactly those 2 lines.
 4. Disable a dependency. The panel reports "LethalLib needs HookGenPatcher, which is disabled".
 5. Mark MoreCompany as client only from the menu.
+
+## Phase 3 — groups and sync
+
+The sync server is a Cloudflare Worker with a D1 database (`server/`), running on the free plan. It stores only what a group needs to agree on a build: nicknames, device token hashes, group membership, the lock file of each revision (mod ids, versions, archive hashes), shared `.cfg` text, presence, proposals and votes. **Mods are never uploaded**: every player downloads them from Thunderstore and checks the sha256 from the lock. There is no telemetry.
+
+Default server: `https://fivelauncher-sync.5launcher-server.workers.dev`. The env var `FIVELAUNCHER_SYNC_URL` points the launcher at another one, for example `http://127.0.0.1:8787` with `npx wrangler dev`.
+
+How it works:
+- **Account**: a nickname, nothing else. The device gets a random token, and the server keeps only its hash. "Another device" gives a 10-minute code that links a second PC to the same account. There is no Discord OAuth and no password.
+- **Groups**: create a group from one of your profiles, then share the invite code or the `5launcher://join/<code>` link. Joining creates a new profile, bound to the group, with a free name.
+- **Roles**:
+  - owner: everything, including promoting members to admin and demoting them back;
+  - admin: publishes builds, resolves proposals, removes members;
+  - member: follows the group build.
+
+  "New code" invalidates the old invite.
+- **Publishing** takes the lock and shared configs of the bound profile and makes a new revision. Publishing is optimistic: if someone published in between, the server answers 409 and the launcher asks you to apply the newer revision first.
+- **Applying**: members get a new revision applied automatically, checked on start and every 5 minutes, and then see what changed. Owners and admins are asked first, because they may have unpublished local edits. Every apply takes a "sync" snapshot first, so it can be rolled back.
+- **Local configs**: in the config editor of a group profile, "Local file" keeps a whole `.cfg` out of sync, and the `⌂`/`⇄` button next to a setting keeps a single key (graphics, keybinds) yours. Local values are never uploaded and are never overwritten on apply.
+- **Presence and pre-game check**: the launcher sends a heartbeat with its build every minute. The member list shows who is online and how their build differs ("Friend2 has MoreCompany 0.0.1 instead of 1.14.0"). "Play" on a group profile first checks whether your build is the group build and whether online friends match it, and offers "Sync and play" or "Play anyway".
+- **Voting**: right-click a mod on the Thunderstore tab → "Propose to group ▸". Members vote ▲/▼. An admin approves (installs it into the bound profile, ready to publish) or rejects.
+- **Limits on the server**:
+  - 60 writes per minute per device;
+  - 10 registrations per hour per IP;
+  - 10 link-code claims per minute per IP;
+  - at most 1000 mods per build;
+  - configs: `.cfg` only, 256 KB per file, 2 MB and 300 files per revision;
+  - request bodies up to 3 MB.
+
+  The server recomputes the build hash itself and never trusts the client's.
+
+`5launcher://` begins with a digit, which RFC 3986 does not allow in a URL scheme, so the deep-link plugin's URL parser drops such links. Windows still opens them, so the launcher takes the link straight from its command-line arguments: on start, or when a second instance forwards it.
+
+Deploying the server (needs `npx wrangler login` once):
+
+```powershell
+cd server
+npm install
+npx wrangler d1 migrations apply fivelauncher --remote
+npx wrangler deploy
+```
+
+Server tests run on an in-memory D1 stand-in built on `node:sqlite`. They include a cross-check of the build hash against the Rust implementation:
+
+```powershell
+cd server
+npm test
+npm run typecheck
+```
+
+CI runs them next to the desktop build.
+
+Checked live against the deployed server. The launcher was one player; a script calling the same API was the second ("Friend2"):
+1. Registered "Host", created "Test crew" from `pip (4)`, and published revision #1 with 6 mods and 3 configs.
+2. Friend2 joined by code, reported an old MoreCompany, and proposed More_Suits. The member list showed the mismatch, the proposal appeared, and voting ▼ was counted.
+3. "Play" opened the pre-game check with "Friend2 has notnotnotswipez-MoreCompany 0.0.1 instead of 1.14.0". It was cancelled; the game was not started.
+4. Marked `Edge.cfg` → `General.Test` as local. It appears in `profile.meta.json` under `localKeys`.
+5. Friend2 created "Friend crew" with MoreCompany disabled. Opening `5launcher://join/<code>` from Windows brought the launcher to the Group screen with the code filled in. Joining created the "Friend crew" profile and installed the build.
+6. Friend2 published revision #2 without MoreCompany. The launcher applied it on its own and showed "− MoreCompany 1.14.0". The group card then showed "matches the group build".
+7. Proposed LethalLib to "Friend crew" from the Thunderstore context menu. Friend2 saw the proposal with Host's vote.

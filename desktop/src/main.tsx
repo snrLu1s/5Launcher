@@ -10,13 +10,16 @@ import { DialogHost } from "./components/Dialogs";
 import { Header } from "./components/Header";
 import { InstallDialog } from "./components/InstallDialog";
 import { JobBar } from "./components/JobBar";
+import { PreflightDialog, SyncNoticeDialog } from "./components/SyncDialogs";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import { UpdatesDialog } from "./components/UpdatesDialog";
 import { useBackgroundListingRefresh } from "./lib/listing";
+import { useSyncBackground } from "./lib/sync";
 import { BrowseScreen } from "./screens/BrowseScreen";
 import { ModsScreen } from "./screens/ModsScreen";
-import { GroupScreen, LogsScreen } from "./screens/Placeholders";
+import { GroupScreen } from "./screens/GroupScreen";
+import { LogsScreen } from "./screens/Placeholders";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { type Screen, useUi } from "./stores/ui";
 
@@ -41,6 +44,7 @@ document.addEventListener("contextmenu", (event) => {
 function App() {
   const { screen, scanlines } = useUi();
   useBackgroundListingRefresh();
+  useSyncBackground();
   const Current = SCREENS[screen];
 
   return (
@@ -56,6 +60,8 @@ function App() {
       <InstallDialog />
       <UpdatesDialog />
       <ImportDialog />
+      <SyncNoticeDialog />
+      <PreflightDialog />
       <DropZone />
       <DialogHost />
       <ContextMenuHost />

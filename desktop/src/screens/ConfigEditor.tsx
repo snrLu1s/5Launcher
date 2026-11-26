@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
-import type { ConfigEntry, Profile } from "../api/types";
+import { syncApi } from "../api/sync";
+import type { ConfigEntry, ConfigMarks, Profile } from "../api/types";
 import { confirmAction } from "../components/Dialogs";
 import { Button, EmptyState, RowSkeletons, Skeleton } from "../components/ui";
 import { errorText } from "../lib/errors";
@@ -65,6 +66,19 @@ function ConfigForm({ profileId, path }: { profileId: string; path: string }) {
   const showToast = useUi((state) => state.showToast);
   const [edits, setEdits] = useState<Edits>({});
   const file = useQuery({ queryKey: ["config", profileId, path], queryFn: () => api.readConfig(profileId, path) });
+  const marks = useQuery({ queryKey: ["configMarks", profileId], queryFn: () => syncApi.configMarks(profileId) });
+  const inGroup = !!marks.data?.groupId;
+  const fileLocal = marks.data?.files.includes(path) ?? false;
+  const keyLocal = (section: string, key: string) =>
+    marks.data?.keys.some((mark) => mark.path === path && mark.section === section && mark.key === key) ?? false;
+  const setLocal = async (section: string | null, key: string | null, local: boolean) => {
+    try {
+      const next: ConfigMarks = await syncApi.setConfigLocal(profileId, path, section, key, local);
+      queryClient.setQueryData(["configMarks", profileId], next);
+    } catch (error) {
+      showToast(errorText(error));
+    }
+  };
 
   const dirty = Object.keys(edits).length;
   useEffect(() => {
@@ -119,6 +133,17 @@ function ConfigForm({ profileId, path }: { profileId: string; path: string }) {
       <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-panel/95 px-6 py-3 backdrop-blur">
         <h2 className="min-w-0 flex-1 truncate font-bold text-signal glow">{path}</h2>
         {dirty > 0 && <span className="text-xs text-signal">{t("configs.unsaved", { count: dirty })}</span>}
+        {inGroup && (
+          <Button
+            size="sm"
+            variant={fileLocal ? "phosphor" : "ghost"}
+            title={t("configs.localFileHint")}
+            onClick={() => setLocal(null, null, !fileLocal)}
+          >
+            {fileLocal ? "⌂ " : ""}
+            {t("configs.localFile")}
+          </Button>
+        )}
         <Button
           size="sm"
           disabled={!dirty}
@@ -138,6 +163,7 @@ function ConfigForm({ profileId, path }: { profileId: string; path: string }) {
           {t("configs.save")}
         </Button>
       </div>
+      {fileLocal && <p className="border-b border-line px-6 py-2 text-xs text-phosphor">{t("configs.fileIsLocal")}</p>}
       <div className="space-y-6 px-6 py-5">
         {file.data.sections.map((section) => (
           <div key={section.name}>
@@ -150,6 +176,8 @@ function ConfigForm({ profileId, path }: { profileId: string; path: string }) {
                   value={edits[editKey(section.name, entry.key)] ?? entry.value}
                   changed={editKey(section.name, entry.key) in edits}
                   onChange={(value) => setValue(section.name, entry, value)}
+                  local={inGroup && !fileLocal ? keyLocal(section.name, entry.key) : null}
+                  onLocal={(local) => setLocal(section.name, entry.key, local)}
                 />
               ))}
             </div>
@@ -165,11 +193,15 @@ function EntryRow({
   value,
   changed,
   onChange,
+  local,
+  onLocal,
 }: {
   entry: ConfigEntry;
   value: string;
   changed: boolean;
   onChange: (value: string) => void;
+  local: boolean | null;
+  onLocal: (local: boolean) => void;
 }) {
   const { t } = useTranslation();
   const isDefault = entry.default !== null && value === entry.default;
@@ -182,6 +214,16 @@ function EntryRow({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <ValueInput entry={entry} value={value} onChange={onChange} />
+          {local !== null && (
+            <button
+              title={local ? t("configs.keyLocal") : t("configs.keyShared")}
+              aria-pressed={local}
+              onClick={() => onLocal(!local)}
+              className={`px-1 transition-colors ${local ? "text-phosphor glow" : "text-ink-faint opacity-50 hover:text-ink hover:opacity-100"}`}
+            >
+              {local ? "⌂" : "⇄"}
+            </button>
+          )}
           {entry.default !== null && (
             <button
               title={t("configs.resetTo", { value: entry.default })}

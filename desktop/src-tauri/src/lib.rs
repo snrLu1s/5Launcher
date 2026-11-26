@@ -4,6 +4,7 @@ mod fsutil;
 mod game;
 mod install;
 mod jobs;
+mod links;
 mod logs;
 mod paths;
 mod profiles;
@@ -81,7 +82,8 @@ fn recover_interrupted_installs(paths: &AppPaths) {
 pub fn run() {
     tauri::Builder::default()
         // Must be registered first: a second launch (e.g. a 5launcher:// link) hands its URL to this instance.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            links::forward(app, &argv);
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -95,6 +97,7 @@ pub fn run() {
             std::fs::create_dir_all(&log_dir)?;
             logs::init(&log_dir);
             app.manage(build_state(app)?);
+            app.manage(links::LaunchLink(std::sync::Mutex::new(links::find(std::env::args()))));
             // Installers register the scheme; this covers dev builds and portable copies.
             #[cfg(any(windows, target_os = "linux"))]
             {
@@ -107,6 +110,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            links::take_launch_link,
             game::game_info,
             game::set_game_dir,
             game::set_active_profile,
