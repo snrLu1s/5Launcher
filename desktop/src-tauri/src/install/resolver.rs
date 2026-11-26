@@ -146,7 +146,7 @@ pub fn resolve(catalog: &dyn Catalog, current: &Lock, requests: &[Request]) -> A
         match entry.resolved {
             Some(resolved) => resolution.mods.push(resolved),
             None if current.get(&key).is_some() => resolution.unlisted.push(entry.id),
-            None => {}
+            None => resolution.warnings.push(Warning::MissingPackage { id: entry.id, required_by: None }),
         }
     }
     resolution.warnings.extend(deprecated.into_iter().map(|id| Warning::Deprecated { id }));
@@ -299,6 +299,15 @@ mod tests {
             using: "1.0.0".into()
         }));
         assert!(result.warnings.contains(&Warning::Deprecated { id: "A-Lib".into() }));
+    }
+
+    #[test]
+    fn warns_about_requested_packages_that_do_not_exist() {
+        let requests = [Request { id: "Nobody-Missing".into(), version: Some("1.0.0".into()) }, request("Nobody-AlsoMissing")];
+        let result = resolve(&base(), &Lock::default(), &requests).unwrap();
+        assert!(result.warnings.contains(&Warning::MissingPackage { id: "Nobody-Missing".into(), required_by: None }));
+        assert!(result.warnings.contains(&Warning::MissingPackage { id: "Nobody-AlsoMissing".into(), required_by: None }));
+        assert_eq!(versions(&result), ["BepInEx-BepInExPack@5.4.2100"]);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::profiles::lock::Lock;
 use crate::thunderstore::version::Version;
 
 const CREATE_URL: &str = "https://thunderstore.io/api/experimental/legacyprofile/create/";
-const CODE_PREFIX: &str = "#r2modman\n";
+pub const CODE_PREFIX: &str = "#r2modman\n";
 /// Same cap r2modman applies before uploading.
 const MAX_EXPORT_BYTES: usize = 20_000_000;
 

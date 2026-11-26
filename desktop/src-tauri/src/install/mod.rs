@@ -69,6 +69,12 @@ fn plan(state: &AppState, current: &Lock, requests: &[Request]) -> AppResult<Pla
     Ok(Planned { target, unlisted, plan })
 }
 
+/// Plans a fresh profile: what to download and what will be missing. Exact versions are pinned.
+pub fn plan_new_profile(state: &AppState, requests: &[Request]) -> AppResult<(Vec<TargetMod>, InstallPlan)> {
+    let Planned { target, plan, .. } = plan(state, &Lock::default(), requests)?;
+    Ok((target, plan))
+}
+
 /// Downloads whatever is missing from the cache, then applies the result to the profile.
 /// The profile is not touched until every archive is downloaded and verified.
 pub async fn materialize(

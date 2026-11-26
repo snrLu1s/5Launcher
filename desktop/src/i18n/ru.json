@@ -25,7 +25,9 @@
     "installingLoader": "Устанавливаю BepInEx…",
     "exportCode": "Экспорт кода r2modman",
     "exporting": "Загружаю профиль на Thunderstore…",
-    "deleteTitle": "Удалить профиль"
+    "deleteTitle": "Удалить профиль",
+    "exportFile": "Экспорт в файл .r2z",
+    "exportedFile": "Профиль сохранён: {{path}}"
   },
   "play": {
     "play": "Играть",
@@ -173,5 +175,35 @@
     "codeHint": "Код можно импортировать в r2modman, Gale или 5Launcher. Действует ограниченное время.",
     "copy": "Скопировать",
     "copied": "Скопировано ✓"
+  },
+  "import": {
+    "button": "Импорт",
+    "title": "Импорт профиля",
+    "codeLabel": "Код r2modman / Thunderstore",
+    "load": "Загрузить",
+    "or": "или",
+    "chooseFile": "Выбрать файл .r2z",
+    "dropHint": "или перетащите файл на окно лаунчера",
+    "loading": "Читаю профиль и проверяю моды на Thunderstore…",
+    "previewTitle": "Новый профиль из импорта",
+    "newName": "Название профиля",
+    "originalName": "Исходное название «{{name}}» уже занято — можно оставить предложенное или ввести своё.",
+    "modCount_one": "{{count}} мод",
+    "modCount_few": "{{count}} мода",
+    "modCount_many": "{{count}} модов",
+    "modCount_other": "{{count}} мода",
+    "configCount_one": "{{count}} файл конфигов",
+    "configCount_few": "{{count}} файла конфигов",
+    "configCount_many": "{{count}} файлов конфигов",
+    "configCount_other": "{{count}} файла конфигов",
+    "missing": "нет на Thunderstore",
+    "replaced": "{{version}} недоступна",
+    "missingWarning": "Не найдено на Thunderstore: {{count}}. Эти моды будут пропущены, остальное установится.",
+    "back": "Назад",
+    "create": "Создать профиль",
+    "importing": "Импорт «{{name}}»",
+    "done": "Профиль «{{name}}» импортирован",
+    "dropHere": "Отпустите, чтобы импортировать профиль",
+    "dropWrongType": "Нужен файл профиля .r2z"
   }
 }

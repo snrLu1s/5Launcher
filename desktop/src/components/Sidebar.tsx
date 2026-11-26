@@ -8,6 +8,7 @@ import { errorText, isCancelled } from "../lib/errors";
 import { runJob } from "../lib/jobs";
 import { useUi } from "../stores/ui";
 import { contextMenuHandler, type MenuItem } from "./ContextMenu";
+import { openImport } from "./ImportDialog";
 import { Button, Skeleton } from "./ui";
 
 export function useProfiles() {
@@ -26,6 +27,7 @@ export function useProfileMenu() {
     { label: t("profiles.clone"), icon: "⧉", onSelect: () => profileActions.clone(profile, queryClient) },
     { label: t("mods.openFolder"), icon: "▤", onSelect: () => profileActions.openFolder(profile) },
     { label: t("profiles.exportCode"), icon: "⇪", onSelect: () => profileActions.exportCode(profile) },
+    { label: t("profiles.exportFile"), icon: "▾", onSelect: () => profileActions.exportFile(profile) },
     { separator: true },
     { label: t("profiles.delete"), icon: "✕", danger: true, onSelect: () => profileActions.remove(profile, queryClient) },
   ];
@@ -90,8 +92,13 @@ export function Sidebar() {
         )}
       </nav>
 
+      <div className="border-t border-line px-3 pt-3">
+        <Button className="w-full" variant="outline" onClick={openImport}>
+          ⇩ {t("import.button")}
+        </Button>
+      </div>
       <form
-        className="flex gap-2 border-t border-line p-3"
+        className="flex gap-2 p-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (newName.trim()) create.mutate(newName.trim());

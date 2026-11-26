@@ -107,3 +107,20 @@ How to check:
 3. Right-click a profile, a mod in the profile, and a mod in the browser. Walk each menu with the keyboard.
 4. Delete a mod or profile from the menu and cancel with Esc.
 5. Create an empty profile to see the empty state.
+
+## Phase 2
+
+### Profile import and export (moved here from phase 3)
+
+- **Import by code**: Sidebar → Import → paste an r2modman / Thunderstore code. The launcher calls `GET /api/experimental/legacyprofile/get/{code}/`, which redirects to the CDN, then decodes `#r2modman\n` + base64 into the `.r2z` zip.
+- **Import from file**: pick a `.r2z` (r2modman / Gale) in the same dialog, or drop it anywhere on the window.
+- **Preview before anything is created**:
+  - profile name: if it is taken, a free one is suggested (`pip (2)`); nothing is overwritten;
+  - every mod with its status: OK, missing on Thunderstore (skipped, with a warning), or that version gone (latest is used);
+  - disabled mods, number of config files, and download size.
+- **Import order** is the same as r2modman: mods first (exact versions pinned, disabled state kept), then the archive's files. `config/…` goes to `BepInEx/config/`, other files keep their path from the profile root. Only text config types are unpacked (`cfg txt json yml yaml ini xml toml csv`); entries with `..`, absolute paths, or drive letters reject the whole file before anything is installed. If the import fails, the half-made profile is removed.
+- **Export to file**: profile menu → "Export to .r2z file", next to "Export r2modman code".
+
+Checked live:
+- Exported `pip` as a code and as a file, then imported both back as `pip (2)` and `pip (3)`. All three `profile.lock.json` files are byte-identical, with the same archive sha256 and the same config hashes.
+- A hand-made `.r2z` with a non-existent mod, a non-existent version, and a disabled mod, zipped by PowerShell with backslash paths: the missing mod is warned about and skipped, the version falls back to latest, and the disabled mod is installed as `*.old`.

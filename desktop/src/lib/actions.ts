@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "../api";
 import type { PackageDetails, Profile, ProfileMod } from "../api/types";
@@ -52,6 +53,15 @@ export const profileActions = {
       showCode(t("dialogs.codeTitle", { name: profile.name }), code);
     }),
 
+  exportFile: (profile: Profile) =>
+    attempt(async () => {
+      const safeName = profile.name.replace(/[\/:*?"<>|]/g, "_");
+      const path = await save({ defaultPath: `${safeName}.r2z`, filters: [{ name: "r2modman profile", extensions: ["r2z"] }] });
+      if (!path) return;
+      await api.exportProfileFile(profile.id, path);
+      useUi.getState().showToast(t("profiles.exportedFile", { path }));
+    }),
+
   remove: (profile: Profile, queryClient: QueryClient) =>
     attempt(async () => {
       const ok = await confirmAction({
@@ -62,6 +72,7 @@ export const profileActions = {
       });
       if (!ok) return;
       await api.deleteProfile(profile.id);
+      queryClient.removeQueries({ queryKey: ["profileMods", profile.id] });
       if (useUi.getState().profileId === profile.id) useUi.getState().setProfileId(null);
       refreshProfiles(queryClient);
     }),

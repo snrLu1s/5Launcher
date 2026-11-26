@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   GameInfo,
+  ImportPreview,
   InstallPlan,
   InstallRequest,
   ListingStatus,
@@ -30,6 +31,10 @@ export const api = {
   profileLock: (id: string) => invoke<Lock>("profile_lock", { id }),
   modPaths: (profileId: string, id: string) => invoke<ModPaths>("mod_paths", { profileId, id }),
   exportProfileCode: (profileId: string) => invoke<string>("export_profile_code", { profileId }),
+  exportProfileFile: (profileId: string, path: string) => invoke<void>("export_profile_file", { profileId, path }),
+  previewImportCode: (code: string) => invoke<ImportPreview>("preview_import_code", { code }),
+  previewImportFile: (path: string) => invoke<ImportPreview>("preview_import_file", { path }),
+  importProfile: (token: string, name: string, jobId: string) => invoke<Profile>("import_profile", { token, name, jobId }),
 
   listingStatus: () => invoke<ListingStatus>("listing_status"),
   refreshListing: (jobId: string) => invoke<RefreshResult>("refresh_listing", { jobId }),

@@ -23,7 +23,9 @@
     "installingLoader": "Installing BepInEx…",
     "exportCode": "Export r2modman code",
     "exporting": "Uploading the profile to Thunderstore…",
-    "deleteTitle": "Delete profile"
+    "deleteTitle": "Delete profile",
+    "exportFile": "Export to .r2z file",
+    "exportedFile": "Profile saved: {{path}}"
   },
   "play": {
     "play": "Play",
@@ -171,5 +173,31 @@
     "codeHint": "Import this code in r2modman, Gale or 5Launcher. It expires after a while.",
     "copy": "Copy",
     "copied": "Copied ✓"
+  },
+  "import": {
+    "button": "Import",
+    "title": "Import profile",
+    "codeLabel": "r2modman / Thunderstore code",
+    "load": "Load",
+    "or": "or",
+    "chooseFile": "Choose a .r2z file",
+    "dropHint": "or drop the file onto the launcher window",
+    "loading": "Reading the profile and checking mods on Thunderstore…",
+    "previewTitle": "New profile from import",
+    "newName": "Profile name",
+    "originalName": "The original name \"{{name}}\" is taken; keep the suggestion or type your own.",
+    "modCount_one": "{{count}} mod",
+    "modCount_other": "{{count}} mods",
+    "configCount_one": "{{count}} config file",
+    "configCount_other": "{{count}} config files",
+    "missing": "not on Thunderstore",
+    "replaced": "{{version}} unavailable",
+    "missingWarning": "Not found on Thunderstore: {{count}}. Those mods are skipped, everything else is installed.",
+    "back": "Back",
+    "create": "Create profile",
+    "importing": "Importing \"{{name}}\"",
+    "done": "Imported \"{{name}}\"",
+    "dropHere": "Drop to import the profile",
+    "dropWrongType": "A .r2z profile file is needed"
   }
 }

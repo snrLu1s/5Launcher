@@ -1,4 +1,5 @@
 pub mod lock;
+pub mod transfer;
 
 use std::fs;
 
@@ -288,4 +289,154 @@ mod tests {
         assert!(found[0].ends_with("me.swipez.melonloader.morecompany.cfg"));
         assert!(find_configs(dir.path(), "BepInEx-BepInExPack").is_empty());
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedMod {
+    pub id: String,
+    pub version: String,
+    pub enabled: bool,
+    /// `ok`, `missing` (gone from Thunderstore, skipped) or `replaced` (that version is gone, `using` is installed instead).
+    pub status: &'static str,
+    pub using: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPreview {
+    pub token: String,
+    pub profile_name: String,
+    pub suggested_name: String,
+    pub mods: Vec<ImportedMod>,
+    pub config_files: usize,
+    pub plan: crate::install::InstallPlan,
+}
+
+fn import_requests(export: &transfer::ProfileExport) -> Vec<crate::install::resolver::Request> {
+    export
+        .mods
+        .iter()
+        .map(|m| crate::install::resolver::Request { id: m.id.clone(), version: Some(m.version.clone()) })
+        .collect()
+}
+
+fn staged_import(state: &AppState, token: &str) -> AppResult<std::path::PathBuf> {
+    if token.len() != 32 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(AppError::Other("Unknown import.".into()));
+    }
+    let path = state.paths.temp().join(format!("{token}.r2z"));
+    if !path.is_file() {
+        return Err(AppError::Other("The import expired. Start it again.".into()));
+    }
+    Ok(path)
+}
+
+fn profile_names(db: &Db) -> AppResult<Vec<String>> {
+    Ok(db
+        .conn()
+        .prepare("SELECT name FROM profiles")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+fn preview_staged(state: &AppState, token: String) -> AppResult<ImportPreview> {
+    use crate::install::resolver::Warning;
+    let (export, config_files) = transfer::read_export(&staged_import(state, &token)?)?;
+    let (_, plan) = crate::install::plan_new_profile(state, &import_requests(&export))?;
+    let mods = export
+        .mods
+        .iter()
+        .map(|m| {
+            let missing = plan.warnings.iter().any(|w| matches!(w, Warning::MissingPackage { id, required_by: None } if id.eq_ignore_ascii_case(&m.id)));
+            let using = plan.warnings.iter().find_map(|w| match w {
+                Warning::VersionUnavailable { id, using, .. } if id.eq_ignore_ascii_case(&m.id) => Some(using.clone()),
+                _ => None,
+            });
+            ImportedMod {
+                id: m.id.clone(),
+                version: m.version.clone(),
+                enabled: m.enabled,
+                status: if missing { "missing" } else if using.is_some() { "replaced" } else { "ok" },
+                using,
+            }
+        })
+        .collect();
+    Ok(ImportPreview {
+        suggested_name: transfer::unique_name(&export.name, &profile_names(&state.db)?),
+        profile_name: export.name,
+        token,
+        mods,
+        config_files,
+        plan,
+    })
+}
+
+fn new_import_token(state: &AppState) -> (String, std::path::PathBuf) {
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let path = state.paths.temp().join(format!("{token}.r2z"));
+    (token, path)
+}
+
+#[tauri::command]
+pub async fn preview_import_code(state: State<'_, AppState>, code: String) -> AppResult<ImportPreview> {
+    let bytes = transfer::download_code(&state.http, &code).await?;
+    let (token, path) = new_import_token(&state);
+    crate::fsutil::write_atomic(&path, &bytes)?;
+    preview_staged(&state, token)
+}
+
+#[tauri::command(async)]
+pub fn preview_import_file(state: State<'_, AppState>, path: String) -> AppResult<ImportPreview> {
+    let (token, staged) = new_import_token(&state);
+    fs::copy(&path, &staged)?;
+    preview_staged(&state, token)
+}
+
+/// Mods first, then the imported configs on top, as r2modman does. Any failure removes the half-made profile.
+#[tauri::command]
+pub async fn import_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    token: String,
+    name: String,
+    job_id: String,
+) -> AppResult<Profile> {
+    let zip_path = staged_import(&state, &token)?;
+    let (export, _) = transfer::read_export(&zip_path)?;
+    let (mut target, _) = crate::install::plan_new_profile(&state, &import_requests(&export))?;
+    for item in &mut target {
+        item.enabled = export.mods.iter().find(|m| m.id.eq_ignore_ascii_case(&item.package.id)).is_none_or(|m| m.enabled);
+    }
+
+    let new_id = insert_profile(&state.db, &clean_name(&name)?)?;
+    let new_dir = state.paths.profile(&new_id);
+    let result = async {
+        fs::create_dir_all(&new_dir)?;
+        Lock::default().write(&new_dir)?;
+        let guard = state.jobs.start(&app, job_id);
+        materialize(&state, &new_id, &target, Vec::new(), &guard.job).await?;
+        let (zip_path, profile_dir) = (zip_path.clone(), new_dir.clone());
+        tokio::task::spawn_blocking(move || transfer::apply_configs(&zip_path, &profile_dir))
+            .await
+            .map_err(|err| AppError::Other(err.to_string()))?
+    }
+    .await;
+
+    let _ = fs::remove_file(&zip_path);
+    if let Err(err) = result {
+        let _ = state.db.conn().execute("DELETE FROM profiles WHERE id = ?1", [&new_id]);
+        let _ = remove_dir(&new_dir, &state.paths.temp());
+        return Err(err);
+    }
+    get_profile(&state, &new_id)
+}
+
+#[tauri::command(async)]
+pub fn export_profile_file(state: State<'_, AppState>, profile_id: String, path: String) -> AppResult<()> {
+    let name = require(&state.db, &profile_id)?;
+    let profile_dir = state.paths.profile(&profile_id);
+    let lock = Lock::read(&profile_dir)?;
+    let zip = crate::thunderstore::profile_code::build_export_zip(&profile_dir, &name, &lock)?;
+    crate::fsutil::write_atomic(std::path::Path::new(&path), &zip)
 }

@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import "./i18n";
 import "./index.css";
 import { ContextMenuHost } from "./components/ContextMenu";
+import { DropZone } from "./components/DropZone";
+import { ImportDialog } from "./components/ImportDialog";
 import { DialogHost } from "./components/Dialogs";
 import { Header } from "./components/Header";
 import { InstallDialog } from "./components/InstallDialog";
@@ -51,6 +53,8 @@ function App() {
         <JobBar />
       </main>
       <InstallDialog />
+      <ImportDialog />
+      <DropZone />
       <DialogHost />
       <ContextMenuHost />
       <Toast />

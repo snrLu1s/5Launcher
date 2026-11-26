@@ -139,3 +139,20 @@ export interface JobProgress {
   done: number;
   total: number;
 }
+
+export interface ImportedMod {
+  id: string;
+  version: string;
+  enabled: boolean;
+  status: "ok" | "missing" | "replaced";
+  using: string | null;
+}
+
+export interface ImportPreview {
+  token: string;
+  profileName: string;
+  suggestedName: string;
+  mods: ImportedMod[];
+  configFiles: number;
+  plan: InstallPlan;
+}
