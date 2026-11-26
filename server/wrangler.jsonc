@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fivelauncher-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fivelauncher",
+      "database_id": "e6e69230-be18-4e2d-ab1e-e9b1b08aef1e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

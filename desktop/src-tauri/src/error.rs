@@ -26,6 +26,8 @@ pub enum AppError {
     UnsafePath(String),
     #[error("Operation cancelled.")]
     Cancelled,
+    #[error("{1}")]
+    Sync(SyncErrorKind, String),
     #[error("Network error: {0}")]
     Network(String),
     #[error("Disk error: {0}")]
@@ -53,6 +55,7 @@ impl AppError {
             Self::CorruptArchive(_) => "corrupt_archive",
             Self::UnsafePath(_) => "unsafe_path",
             Self::Cancelled => "cancelled",
+            Self::Sync(kind, _) => kind.code(),
             Self::Network(_) => "network",
             Self::Io(_) => "io",
             Self::Db(_) => "db",
@@ -90,3 +93,45 @@ impl Serialize for AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncErrorKind {
+    NotSignedIn,
+    Unauthorized,
+    Forbidden,
+    NotFound,
+    Conflict,
+    RateLimited,
+    TooLarge,
+    Invalid,
+    Server,
+}
+
+impl SyncErrorKind {
+    pub fn from_server(code: &str) -> Self {
+        match code {
+            "unauthorized" => Self::Unauthorized,
+            "forbidden" => Self::Forbidden,
+            "not_found" => Self::NotFound,
+            "conflict" => Self::Conflict,
+            "rate_limited" => Self::RateLimited,
+            "too_large" => Self::TooLarge,
+            "bad_request" => Self::Invalid,
+            _ => Self::Server,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::NotSignedIn => "sync_not_signed_in",
+            Self::Unauthorized => "sync_unauthorized",
+            Self::Forbidden => "sync_forbidden",
+            Self::NotFound => "sync_not_found",
+            Self::Conflict => "sync_conflict",
+            Self::RateLimited => "sync_rate_limited",
+            Self::TooLarge => "sync_too_large",
+            Self::Invalid => "sync_invalid",
+            Self::Server => "sync_server",
+        }
+    }
+}

@@ -98,11 +98,16 @@ fn get_profile(state: &AppState, id: &str) -> AppResult<Profile> {
 /// Creates an empty profile; the caller installs BepInEx right after, which needs the network.
 #[tauri::command(async)]
 pub fn create_profile(state: State<'_, AppState>, name: String) -> AppResult<Profile> {
-    let id = insert_profile(&state.db, &clean_name(&name)?)?;
+    let id = create_named(&state, &name)?;
+    get_profile(&state, &id)
+}
+
+pub fn create_named(state: &AppState, name: &str) -> AppResult<String> {
+    let id = insert_profile(&state.db, &clean_name(name)?)?;
     let dir = state.paths.profile(&id);
     fs::create_dir_all(&dir)?;
     Lock::default().write(&dir)?;
-    get_profile(&state, &id)
+    Ok(id)
 }
 
 #[tauri::command(async)]

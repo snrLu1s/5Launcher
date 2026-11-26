@@ -161,6 +161,10 @@ impl ConfigFile {
         Ok(())
     }
 
+    pub fn value(&self, section: &str, key: &str) -> Option<&ConfigEntry> {
+        self.sections.iter().filter(|s| s.name == section).flat_map(|s| s.entries.iter()).find(|e| e.key == key)
+    }
+
     pub fn to_text(&self) -> String {
         let mut text = self.lines.join("\r\n");
         text.push_str("\r\n");

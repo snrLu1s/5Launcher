@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,27 @@ const META_FILE: &str = "profile.meta.json";
 pub struct ProfileMeta {
     /// Manual overrides of who needs a mod; keys are lowercase package ids.
     pub sides: BTreeMap<String, Side>,
+    /// Config files (relative to `BepInEx/config`) that never leave or get overwritten by group sync.
+    pub local_files: BTreeSet<String>,
+    /// Single settings kept local, e.g. graphics, audio or key binds.
+    pub local_keys: BTreeSet<LocalKey>,
+    pub group: Option<GroupLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalKey {
+    pub path: String,
+    pub section: String,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupLink {
+    pub group_id: String,
+    /// The group revision this profile last matched; 0 means it never synced.
+    pub applied_rev: i64,
 }
 
 impl ProfileMeta {

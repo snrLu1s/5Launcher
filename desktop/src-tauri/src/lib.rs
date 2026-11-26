@@ -7,6 +7,7 @@ mod jobs;
 mod logs;
 mod paths;
 mod profiles;
+mod sync;
 mod thunderstore;
 
 use std::collections::HashSet;
@@ -79,6 +80,14 @@ fn recover_interrupted_installs(paths: &AppPaths) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be registered first: a second launch (e.g. a 5launcher:// link) hands its URL to this instance.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -86,6 +95,14 @@ pub fn run() {
             std::fs::create_dir_all(&log_dir)?;
             logs::init(&log_dir);
             app.manage(build_state(app)?);
+            // Installers register the scheme; this covers dev builds and portable copies.
+            #[cfg(any(windows, target_os = "linux"))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                if let Err(err) = app.deep_link().register_all() {
+                    tracing::warn!(%err, "could not register the 5launcher:// scheme");
+                }
+            }
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "started");
             Ok(())
         })
@@ -116,6 +133,32 @@ pub fn run() {
             profiles::save_config,
             profiles::mod_config_paths,
             install::profile_report,
+            sync::sync_account,
+            sync::sync_register,
+            sync::sync_rename,
+            sync::sync_link_code,
+            sync::sync_claim_link,
+            sync::sync_sign_out,
+            sync::sync_create_group,
+            sync::sync_join_group,
+            sync::sync_group,
+            sync::sync_rotate_invite,
+            sync::sync_set_role,
+            sync::sync_remove_member,
+            sync::sync_bind_profile,
+            sync::sync_status,
+            sync::sync_pull,
+            sync::sync_publish_preview,
+            sync::sync_publish,
+            sync::sync_history,
+            sync::sync_heartbeat,
+            sync::sync_presence,
+            sync::sync_proposals,
+            sync::sync_propose,
+            sync::sync_vote,
+            sync::sync_resolve,
+            sync::config_marks,
+            sync::set_config_local,
             thunderstore::listing_status,
             thunderstore::refresh_listing,
             thunderstore::search_packages,
