@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  ConfigChange,
+  ConfigFile,
+  ConfigFileInfo,
   GameInfo,
   ImportPreview,
   InstallPlan,
@@ -10,9 +13,12 @@ import type {
   PackageDetails,
   Profile,
   ProfileMod,
+  ProfileReport,
   RefreshResult,
   SearchPage,
   SearchQuery,
+  Side,
+  Snapshot,
 } from "./types";
 
 export const api = {
@@ -54,4 +60,16 @@ export const api = {
   cancelJob: (jobId: string) => invoke<boolean>("cancel_job", { jobId }),
 
   launcherLogDir: () => invoke<string>("launcher_log_dir"),
+
+  profileReport: (profileId: string) => invoke<ProfileReport>("profile_report", { profileId }),
+  setModSide: (profileId: string, id: string, side: Side | null) => invoke<void>("set_mod_side", { profileId, id, side }),
+  listSnapshots: (profileId: string) => invoke<Snapshot[]>("list_snapshots", { profileId }),
+  deleteSnapshot: (profileId: string, snapshotId: string) => invoke<void>("delete_snapshot", { profileId, snapshotId }),
+  restoreSnapshot: (profileId: string, snapshotId: string, jobId: string) =>
+    invoke<Profile>("restore_snapshot", { profileId, snapshotId, jobId }),
+  listConfigs: (profileId: string) => invoke<ConfigFileInfo[]>("list_configs", { profileId }),
+  readConfig: (profileId: string, path: string) => invoke<ConfigFile>("read_config", { profileId, path }),
+  saveConfig: (profileId: string, path: string, changes: ConfigChange[]) =>
+    invoke<ConfigFile>("save_config", { profileId, path, changes }),
+  modConfigPaths: (profileId: string, id: string) => invoke<string[]>("mod_config_paths", { profileId, id }),
 };

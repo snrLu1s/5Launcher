@@ -12,6 +12,7 @@ import { InstallDialog } from "./components/InstallDialog";
 import { JobBar } from "./components/JobBar";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
+import { UpdatesDialog } from "./components/UpdatesDialog";
 import { useBackgroundListingRefresh } from "./lib/listing";
 import { BrowseScreen } from "./screens/BrowseScreen";
 import { ModsScreen } from "./screens/ModsScreen";
@@ -53,6 +54,7 @@ function App() {
         <JobBar />
       </main>
       <InstallDialog />
+      <UpdatesDialog />
       <ImportDialog />
       <DropZone />
       <DialogHost />

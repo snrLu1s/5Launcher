@@ -199,5 +199,78 @@
     "done": "Imported \"{{name}}\"",
     "dropHere": "Drop to import the profile",
     "dropWrongType": "A .r2z profile file is needed"
+  },
+  "profileTabs": {
+    "mods": "Mods",
+    "configs": "Configs",
+    "snapshots": "Snapshots"
+  },
+  "configs": {
+    "filter": "Filter configs…",
+    "none": "No configs yet. They appear after the first game launch.",
+    "pick": "Pick a config on the left",
+    "pickHint": "Changes are written straight to the .cfg; comments and line order are kept.",
+    "save": "Save",
+    "discard": "Discard changes",
+    "discardTitle": "Discard changes",
+    "discardMessage": "Unsaved changes in this file will be lost.",
+    "unsaved_one": "{{count}} change",
+    "unsaved_other": "{{count}} changes",
+    "saved": "Config saved",
+    "resetTo": "Reset to default: {{value}}"
+  },
+  "snapshots": {
+    "hint": "A snapshot is the exact mod versions plus a copy of the configs. One is taken before every install, update and removal; the last 10 are kept.",
+    "none": "No snapshots yet",
+    "noneHint": "The first one is taken before the next install or update.",
+    "restore": "Roll back",
+    "restoreTitle": "Roll back profile",
+    "restoreMessage": "Return mods and configs to how they were at {{when}}? The current state is saved as its own snapshot, so this can be undone.",
+    "restoring": "Rolling back profile",
+    "restored": "Profile rolled back to {{when}}",
+    "delete": "Delete snapshot",
+    "deleteTitle": "Delete snapshot",
+    "deleteMessage": "Delete the snapshot from {{when}}? It cannot be restored afterwards.",
+    "sameAsNow": "= current build",
+    "latest": "latest",
+    "reason": {
+      "install": "install",
+      "update": "update",
+      "uninstall": "removal",
+      "rollback": "before rollback"
+    }
+  },
+  "updates": {
+    "available_one": "An update is available for {{count}} mod",
+    "available_other": "Updates are available for {{count}} mods",
+    "review": "Review",
+    "title": "Mod updates",
+    "hint": "A snapshot is taken before updating; roll back from the Snapshots tab.",
+    "selectAll": "Select all",
+    "selectNone": "Select none",
+    "changelog": "Changelog",
+    "hideChangelog": "Hide",
+    "apply_one": "Update {{count}} mod",
+    "apply_other": "Update {{count}} mods"
+  },
+  "issues": {
+    "found_one": "{{count}} problem found in this build",
+    "found_other": "{{count}} problems found in this build",
+    "deprecated": "{{id}} is marked deprecated by its author",
+    "missingDependency": "{{id}} needs {{dependency}}, which is not installed",
+    "outdatedDependency": "{{id}} needs {{dependency}} {{required}}, {{installed}} is installed",
+    "disabledDependency": "{{id}} needs {{dependency}}, which is disabled",
+    "duplicateFile": "{{file}} is shipped by several mods: {{mods}}",
+    "sameName": "The same mod seems to be installed twice under different authors: {{mods}}"
+  },
+  "sides": {
+    "menu": "Who needs it",
+    "auto": "Auto (from categories)",
+    "all": "Every player",
+    "client": "Client only",
+    "allShort": "everyone",
+    "clientShort": "client",
+    "manual": "Set manually",
+    "fromCategories": "Based on Thunderstore categories"
   }
 }

@@ -1,6 +1,7 @@
 pub mod apply;
 pub mod archive;
 pub mod extract;
+pub mod health;
 pub mod layout;
 pub mod resolver;
 
@@ -146,6 +147,10 @@ pub async fn install_mods(
     let guard = state.jobs.start(&app, job_id);
     let current = current_lock(&state, &profile_id)?;
     let Planned { target, unlisted, plan } = plan(&state, &current, &requests)?;
+    if !current.mods.is_empty() && !plan.diff.is_empty() {
+        let reason = if plan.diff.added.is_empty() && !plan.diff.updated.is_empty() { "update" } else { "install" };
+        crate::profiles::snapshots::create(&state.paths.profile(&profile_id), reason)?;
+    }
     materialize(&state, &profile_id, &target, unlisted, &guard.job).await?;
     Ok(plan)
 }
@@ -158,6 +163,7 @@ pub async fn uninstall_mod(state: State<'_, AppState>, profile_id: String, id: S
     let _busy = state.busy.claim(&profile_id)?;
     let current = current_lock(&state, &profile_id)?;
     let target = Lock::from_mods(current.mods.iter().filter(|m| !m.id.eq_ignore_ascii_case(&id)).cloned().collect());
+    crate::profiles::snapshots::create(&state.paths.profile(&profile_id), "uninstall")?;
     apply_blocking(&state, &profile_id, Some(current), target).await
 }
 
@@ -200,6 +206,7 @@ mod live_tests {
             paths,
             jobs: Default::default(),
             busy: Default::default(),
+            listing_refresh: Default::default(),
         };
         let job = Job::detached();
         let refreshed = listing::refresh(&state.http, &state.paths.database(), &state.db, &job).await.unwrap();
@@ -224,4 +231,22 @@ mod live_tests {
             println!("{}", file.strip_prefix(&profile_dir).unwrap().display());
         }
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileReport {
+    pub updates: Vec<health::Update>,
+    pub issues: Vec<health::Issue>,
+}
+
+#[tauri::command(async)]
+pub fn profile_report(state: State<'_, AppState>, profile_id: String) -> AppResult<ProfileReport> {
+    let lock = current_lock(&state, &profile_id)?;
+    let conn = state.db.conn();
+    let catalog = DbCatalog(&conn);
+    Ok(ProfileReport {
+        updates: health::updates(&catalog, &lock)?,
+        issues: health::check(&catalog, &lock, &state.paths.profile(&profile_id))?,
+    })
 }

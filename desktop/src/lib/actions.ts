@@ -26,7 +26,9 @@ async function attempt(action: () => Promise<unknown>) {
 
 export function refreshProfiles(queryClient: QueryClient, profileId?: string) {
   queryClient.invalidateQueries({ queryKey: ["profiles"] });
-  queryClient.invalidateQueries({ queryKey: profileId ? ["profileMods", profileId] : ["profileMods"] });
+  for (const key of ["profileMods", "report", "snapshots", "configs", "config"]) {
+    queryClient.invalidateQueries({ queryKey: profileId ? [key, profileId] : [key] });
+  }
 }
 
 export const profileActions = {
@@ -85,9 +87,6 @@ export const modActions = {
       refreshProfiles(queryClient, profileId);
     }),
 
-  update: (profileId: string, mod: ProfileMod) =>
-    mod.latest ? requestInstall(profileId, [{ id: mod.id, version: mod.latest }]) : Promise.resolve(),
-
   installVersion: (profileId: string, id: string, version: string) => requestInstall(profileId, [{ id, version }]),
 
   openOnSite: (url: string | null | undefined) => attempt(async () => url && (await openUrl(url))),
@@ -97,17 +96,6 @@ export const modActions = {
       const paths = await api.modPaths(profileId, mod.id);
       if (!paths.folder) throw { code: "other", message: t("mods.noFolder") };
       await openPath(paths.folder);
-    }),
-
-  openConfig: (profileId: string, mod: ProfileMod, profile: Profile | undefined) =>
-    attempt(async () => {
-      const paths = await api.modPaths(profileId, mod.id);
-      if (paths.configs.length > 0) {
-        await openPath(paths.configs[0]);
-        return;
-      }
-      useUi.getState().showToast(t("mods.noConfig"));
-      if (profile) await openPath(`${profile.path}\\BepInEx\\config`);
     }),
 
   remove: (profileId: string, mod: ProfileMod, queryClient: QueryClient) =>

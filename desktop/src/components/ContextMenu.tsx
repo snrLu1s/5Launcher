@@ -176,7 +176,8 @@ function MenuList({
               key={index}
               role="menuitem"
               disabled={item.disabled}
-              onMouseEnter={() => {
+              onMouseMove={() => {
+                if (active === index) return;
                 setActive(index);
                 openWith(item.children ? index : null, false);
                 if (!item.children) ref.current?.focus();

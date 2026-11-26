@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { api } from "../api";
 import type { InstallPlan, InstallRequest, InstallWarning } from "../api/types";
+import { refreshProfiles } from "../lib/actions";
 import { errorText, isCancelled } from "../lib/errors";
 import { formatBytes } from "../lib/format";
 import { runJob } from "../lib/jobs";
@@ -67,8 +68,7 @@ export function InstallDialog() {
         showToast(errorText(error));
       }
     } finally {
-      queryClient.invalidateQueries({ queryKey: ["profileMods", pending.profileId] });
-      queryClient.invalidateQueries({ queryKey: ["profiles"] });
+      refreshProfiles(queryClient, pending.profileId);
     }
   };
 

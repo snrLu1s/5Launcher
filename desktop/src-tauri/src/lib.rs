@@ -25,6 +25,7 @@ pub struct AppState {
     pub http: reqwest::Client,
     pub jobs: Arc<Jobs>,
     pub busy: Arc<BusyProfiles>,
+    pub listing_refresh: tokio::sync::Mutex<()>,
 }
 
 /// Two operations on the same profile at once would race on its files and lock.
@@ -59,7 +60,7 @@ fn build_state(app: &tauri::App) -> Result<AppState, Box<dyn std::error::Error>>
         .connect_timeout(std::time::Duration::from_secs(15))
         .build()?;
     recover_interrupted_installs(&paths);
-    Ok(AppState { paths, db, http, jobs: Arc::default(), busy: Arc::default() })
+    Ok(AppState { paths, db, http, jobs: Arc::default(), busy: Arc::default(), listing_refresh: Default::default() })
 }
 
 fn recover_interrupted_installs(paths: &AppPaths) {
@@ -106,6 +107,15 @@ pub fn run() {
             profiles::preview_import_file,
             profiles::import_profile,
             profiles::export_profile_file,
+            profiles::set_mod_side,
+            profiles::list_snapshots,
+            profiles::delete_snapshot,
+            profiles::restore_snapshot,
+            profiles::list_configs,
+            profiles::read_config,
+            profiles::save_config,
+            profiles::mod_config_paths,
+            install::profile_report,
             thunderstore::listing_status,
             thunderstore::refresh_listing,
             thunderstore::search_packages,

@@ -32,6 +32,8 @@ export interface ProfileMod {
   isDeprecated: boolean;
   categories: string[];
   packageUrl: string | null;
+  side: Side;
+  sideOverridden: boolean;
 }
 
 export interface ModPaths {
@@ -155,4 +157,66 @@ export interface ImportPreview {
   mods: ImportedMod[];
   configFiles: number;
   plan: InstallPlan;
+}
+
+export type Side = "all" | "client";
+
+export interface ModUpdate {
+  id: string;
+  current: string;
+  latest: string;
+}
+
+export type ProfileIssue =
+  | { kind: "deprecated"; id: string }
+  | { kind: "missingDependency"; id: string; dependency: string }
+  | { kind: "outdatedDependency"; id: string; dependency: string; required: string; installed: string }
+  | { kind: "disabledDependency"; id: string; dependency: string }
+  | { kind: "duplicateFile"; file: string; mods: string[] }
+  | { kind: "sameName"; name: string; mods: string[] };
+
+export interface ProfileReport {
+  updates: ModUpdate[];
+  issues: ProfileIssue[];
+}
+
+export interface Snapshot {
+  id: string;
+  createdAt: number;
+  reason: "install" | "update" | "uninstall" | "rollback";
+  modCount: number;
+  lockHash: string;
+}
+
+export interface ConfigFileInfo {
+  path: string;
+  size: number;
+}
+
+export type ConfigValueKind = "boolean" | "integer" | "float" | "choice" | "flags" | "text";
+
+export interface ConfigEntry {
+  key: string;
+  value: string;
+  description: string;
+  typeName: string | null;
+  kind: ConfigValueKind;
+  default: string | null;
+  choices: string[];
+  range: [number, number] | null;
+}
+
+export interface ConfigSection {
+  name: string;
+  entries: ConfigEntry[];
+}
+
+export interface ConfigFile {
+  sections: ConfigSection[];
+}
+
+export interface ConfigChange {
+  section: string;
+  key: string;
+  value: string;
 }

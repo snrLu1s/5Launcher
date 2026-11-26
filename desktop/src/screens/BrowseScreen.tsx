@@ -1,12 +1,12 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import DOMPurify from "dompurify";
 import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import type { PackageSummary, SortOrder } from "../api/types";
 import { contextMenuHandler, type MenuItem } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
+import { SafeHtml } from "../components/SafeHtml";
 import { useProfiles } from "../components/Sidebar";
 import { Button, EmptyState, ModIcon, RowSkeletons, Skeleton, Tag } from "../components/ui";
 import { copyText, modActions } from "../lib/actions";
@@ -346,18 +346,5 @@ function Document({ html, loading, emptyText }: { html: string | null | undefine
   if (!html) {
     return <p className="py-6 text-sm text-ink-dim">{emptyText}</p>;
   }
-  const clean = DOMPurify.sanitize(html, { FORBID_TAGS: ["style", "form", "iframe"] });
-  return (
-    <div
-      className="readme py-4 text-sm"
-      onClick={(event) => {
-        const link = (event.target as HTMLElement).closest("a");
-        if (link?.href.startsWith("http")) {
-          event.preventDefault();
-          openUrl(link.href);
-        }
-      }}
-      dangerouslySetInnerHTML={{ __html: clean }}
-    />
-  );
+  return <SafeHtml html={html} className="py-4 text-sm" />;
 }

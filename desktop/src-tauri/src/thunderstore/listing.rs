@@ -15,6 +15,7 @@ pub const COMMUNITY: &str = "lethal-company";
 const INDEX_URL: &str = "https://thunderstore.io/c/lethal-company/api/v1/package-listing-index/";
 const LISTING_HASH_KEY: &str = "listing_hash";
 const LISTING_UPDATED_KEY: &str = "listing_updated_at";
+const LISTING_COUNT_KEY: &str = "listing_count";
 
 #[derive(Deserialize)]
 struct RawPackage {
@@ -52,6 +53,7 @@ pub struct RefreshResult {
 }
 
 /// The index URL redirects to a content-addressed blob, so the final URL doubles as a change marker.
+/// Callers must not run two refreshes at once: both would build into the same staging tables.
 pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job) -> AppResult<RefreshResult> {
     job.report("index", None, 0, 0);
     let response = http.get(INDEX_URL).send().await?.error_for_status()?;
@@ -59,8 +61,10 @@ pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job)
     let index_gz = response.bytes().await?;
 
     let known = db.setting(LISTING_HASH_KEY)?;
-    if known.as_deref() == Some(marker.as_str()) && package_count(&db.conn())? > 0 {
-        return Ok(RefreshResult { changed: false, packages: package_count(&db.conn())? });
+    let stored_count = package_count(&db.conn())?;
+    let expected_count = db.setting(LISTING_COUNT_KEY)?.and_then(|value| value.parse::<u64>().ok());
+    if known.as_deref() == Some(marker.as_str()) && stored_count > 0 && expected_count == Some(stored_count) {
+        return Ok(RefreshResult { changed: false, packages: stored_count });
     }
 
     let chunk_urls: Vec<String> = serde_json::from_slice(&gunzip(&index_gz)?)?;
@@ -79,9 +83,11 @@ pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job)
         .await
         .map_err(|err| AppError::Other(err.to_string()))??;
 
+    let packages = package_count(&db.conn())?;
     db.set_setting(LISTING_HASH_KEY, &marker)?;
+    db.set_setting(LISTING_COUNT_KEY, &packages.to_string())?;
     db.set_setting(LISTING_UPDATED_KEY, &crate::db::now_unix().to_string())?;
-    Ok(RefreshResult { changed: true, packages: package_count(&db.conn())? })
+    Ok(RefreshResult { changed: true, packages })
 }
 
 /// Builds the new listing in side tables with one short transaction per chunk, then swaps them in.
@@ -92,15 +98,22 @@ fn store_chunks(db_path: &Path, chunks: &[bytes::Bytes], job: &Job) -> AppResult
     create_staging_tables(&writer)?;
 
     let total = chunks.len() as u64;
+    let mut expected = std::collections::HashSet::new();
     for (index, chunk) in chunks.iter().enumerate() {
         job.check()?;
         job.report("store", None, index as u64, total);
         let packages: Vec<RawPackage> = serde_json::from_slice(&gunzip(chunk)?)?;
+        expected.extend(packages.iter().filter(|p| !p.versions.is_empty()).map(|p| p.full_name.clone()));
         let tx = writer.transaction()?;
         insert_packages(&tx, &packages, STAGING_SUFFIX)?;
         tx.commit()?;
     }
     job.check()?;
+
+    let stored: usize = writer.query_row("SELECT COUNT(*) FROM packages_next", [], |row| row.get(0))?;
+    if stored != expected.len() {
+        return Err(AppError::Other(format!("Listing refresh stored {stored} of {} packages; keeping the old list", expected.len())));
+    }
 
     let tx = writer.transaction()?;
     tx.execute_batch(

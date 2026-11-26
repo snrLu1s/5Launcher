@@ -1,26 +1,27 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
-import type { Profile, ProfileMod } from "../api/types";
+import type { Profile, ProfileIssue, ProfileMod, Side } from "../api/types";
 import { contextMenuHandler, type MenuItem, useContextMenu } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
 import { useProfileMenu, useProfiles } from "../components/Sidebar";
 import { Button, Card, EmptyState, ModIcon, RowSkeletons, Tag } from "../components/ui";
-import { fetchPackage, modActions, profileActions } from "../lib/actions";
-import { useUi } from "../stores/ui";
+import { openUpdates } from "../components/UpdatesDialog";
+import { fetchPackage, modActions, profileActions, refreshProfiles } from "../lib/actions";
+import { errorText } from "../lib/errors";
+import { type ProfileTab, useUi } from "../stores/ui";
+import { ConfigEditor } from "./ConfigEditor";
+import { SnapshotsView } from "./SnapshotsView";
 
 const VERSION_MENU_LIMIT = 15;
+const TABS: ProfileTab[] = ["mods", "configs", "snapshots"];
 
 export function ModsScreen() {
   const { t } = useTranslation();
-  const { profileId, setScreen } = useUi();
+  const { profileId, profileTab, setProfileTab } = useUi();
   const profiles = useProfiles();
   const profile = profiles.data?.find((p) => p.id === profileId);
-  const mods = useQuery({
-    queryKey: ["profileMods", profileId],
-    queryFn: () => api.profileMods(profileId!),
-    enabled: !!profile,
-  });
 
   if (!profile) {
     return profiles.isPending ? (
@@ -32,47 +33,137 @@ export function ModsScreen() {
     );
   }
 
-  const installed = mods.data ?? [];
-  const loader = installed.filter((mod) => mod.isLoader);
-  const regular = installed.filter((mod) => !mod.isLoader);
-
   return (
     <div className="flex h-full animate-enter flex-col">
-      <ProfileHeader profile={profile} modCount={regular.length} />
-      <div className="flex-1 space-y-2 overflow-y-auto px-6 py-5">
-        {mods.isPending && <RowSkeletons count={4} />}
-        {mods.isSuccess && loader.length === 0 && (
-          <Card className="flex items-center justify-between border-alarm/60 bg-alarm/10 px-4 py-3 text-alarm">
-            <span>{t("errors.loader_missing")}</span>
-            <Button variant="danger" onClick={() => requestInstall(profile.id, [{ id: "BepInEx-BepInExPack" }])}>
-              BepInExPack
-            </Button>
-          </Card>
-        )}
-        {loader.map((mod) => (
-          <ModRow key={mod.id} profile={profile} mod={mod} />
+      <ProfileHeader profile={profile} />
+      <div className="flex gap-1 border-b border-line px-6">
+        {TABS.map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setProfileTab(tab)}
+            className={`-mb-px border-b-2 px-4 py-2 text-xs font-bold uppercase tracking-widest transition-colors ${
+              profileTab === tab ? "border-signal text-signal glow" : "border-transparent text-ink-dim hover:text-ink"
+            }`}
+          >
+            {t(`profileTabs.${tab}`)}
+          </button>
         ))}
-        {mods.isSuccess && regular.length === 0 && loader.length > 0 && (
-          <EmptyState
-            icon={"┌─────┐\n│ 0/0 │\n└─────┘"}
-            title={t("mods.empty")}
-            hint={t("mods.emptyHint")}
-            action={
-              <Button variant="primary" onClick={() => setScreen("browse")}>
-                {t("mods.findMods")}
-              </Button>
-            }
-          />
-        )}
-        {regular.map((mod) => (
-          <ModRow key={mod.id} profile={profile} mod={mod} />
-        ))}
+      </div>
+      <div key={profileTab} className="min-h-0 flex-1 animate-enter overflow-y-auto">
+        {profileTab === "mods" && <ModList profile={profile} />}
+        {profileTab === "configs" && <ConfigEditor profile={profile} />}
+        {profileTab === "snapshots" && <SnapshotsView profile={profile} />}
       </div>
     </div>
   );
 }
 
-function ProfileHeader({ profile, modCount }: { profile: Profile; modCount: number }) {
+function ModList({ profile }: { profile: Profile }) {
+  const { t } = useTranslation();
+  const setScreen = useUi((state) => state.setScreen);
+  const mods = useQuery({ queryKey: ["profileMods", profile.id], queryFn: () => api.profileMods(profile.id) });
+  const report = useQuery({ queryKey: ["report", profile.id], queryFn: () => api.profileReport(profile.id) });
+
+  const installed = mods.data ?? [];
+  const loader = installed.filter((mod) => mod.isLoader);
+  const regular = installed.filter((mod) => !mod.isLoader);
+  const issues = report.data?.issues ?? [];
+  const updates = report.data?.updates ?? [];
+  const latestById = new Map(updates.map((update) => [update.id, update.latest]));
+
+  return (
+    <div className="space-y-2 px-6 py-5">
+      {updates.length > 0 && (
+        <Card className="flex items-center gap-3 border-signal/60 bg-signal/10 px-4 py-3">
+          <span className="text-lg text-signal glow">↑</span>
+          <span className="flex-1 text-sm text-ink">{t("updates.available", { count: updates.length })}</span>
+          <Button size="sm" variant="primary" onClick={() => openUpdates(profile.id, updates)}>
+            {t("updates.review")}
+          </Button>
+        </Card>
+      )}
+      {issues.length > 0 && <IssuesPanel issues={issues} />}
+      {mods.isPending && <RowSkeletons count={4} />}
+      {mods.isSuccess && loader.length === 0 && (
+        <Card className="flex items-center justify-between border-alarm/60 bg-alarm/10 px-4 py-3 text-alarm">
+          <span>{t("errors.loader_missing")}</span>
+          <Button variant="danger" onClick={() => requestInstall(profile.id, [{ id: "BepInEx-BepInExPack" }])}>
+            BepInExPack
+          </Button>
+        </Card>
+      )}
+      {loader.map((mod) => (
+        <ModRow key={mod.id} profile={profile} mod={mod} latest={latestById.get(mod.id)} issues={issuesFor(issues, mod.id)} />
+      ))}
+      {mods.isSuccess && regular.length === 0 && loader.length > 0 && (
+        <EmptyState
+          icon={"┌─────┐\n│ 0/0 │\n└─────┘"}
+          title={t("mods.empty")}
+          hint={t("mods.emptyHint")}
+          action={
+            <Button variant="primary" onClick={() => setScreen("browse")}>
+              {t("mods.findMods")}
+            </Button>
+          }
+        />
+      )}
+      {regular.map((mod) => (
+        <ModRow key={mod.id} profile={profile} mod={mod} latest={latestById.get(mod.id)} issues={issuesFor(issues, mod.id)} />
+      ))}
+    </div>
+  );
+}
+
+function issuesFor(issues: ProfileIssue[], id: string) {
+  return issues.filter((issue) => ("id" in issue ? issue.id === id : issue.mods.includes(id)));
+}
+
+export function useIssueText() {
+  const { t } = useTranslation();
+  return (issue: ProfileIssue) => {
+    switch (issue.kind) {
+      case "deprecated":
+        return t("issues.deprecated", { id: issue.id });
+      case "missingDependency":
+        return t("issues.missingDependency", issue);
+      case "outdatedDependency":
+        return t("issues.outdatedDependency", issue);
+      case "disabledDependency":
+        return t("issues.disabledDependency", issue);
+      case "duplicateFile":
+        return t("issues.duplicateFile", { file: issue.file, mods: issue.mods.join(", ") });
+      case "sameName":
+        return t("issues.sameName", { name: issue.name, mods: issue.mods.join(", ") });
+    }
+  };
+}
+
+function IssuesPanel({ issues }: { issues: ProfileIssue[] }) {
+  const { t } = useTranslation();
+  const issueText = useIssueText();
+  const [open, setOpen] = useState(false);
+  return (
+    <Card className="border-alarm/50 bg-alarm/8 px-4 py-3">
+      <button className="flex w-full items-center gap-3 text-left" onClick={() => setOpen(!open)}>
+        <span className="text-lg text-alarm glow">!</span>
+        <span className="flex-1 text-sm text-ink">{t("issues.found", { count: issues.length })}</span>
+        <span className="text-xs text-ink-dim">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1 border-t border-alarm/30 pt-2 text-xs text-ink">
+          {issues.map((issue, index) => (
+            <li key={index} className="flex gap-2">
+              <span className="text-alarm">›</span>
+              {issueText(issue)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function ProfileHeader({ profile }: { profile: Profile }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const profileMenu = useProfileMenu();
@@ -84,7 +175,7 @@ function ProfileHeader({ profile, modCount }: { profile: Profile; modCount: numb
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold text-signal glow">{profile.name}</h1>
           <div className="mt-1 flex gap-4 text-xs text-ink-dim">
-            <span>{t("profiles.mods", { count: modCount })}</span>
+            <span>{t("profiles.mods", { count: profile.modCount })}</span>
             <span>
               {t("mods.lockHash")}: <span className="text-phosphor">{profile.lockHash.slice(0, 12)}</span>
             </span>
@@ -110,57 +201,96 @@ function ProfileHeader({ profile, modCount }: { profile: Profile; modCount: numb
 function useModMenu(profile: Profile) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { openConfig, showToast } = useUi();
 
-  return async (mod: ProfileMod): Promise<MenuItem[]> => {
+  const setSide = async (mod: ProfileMod, side: Side | null) => {
+    try {
+      await api.setModSide(profile.id, mod.id, side);
+    } catch (error) {
+      showToast(errorText(error));
+    }
+    refreshProfiles(queryClient, profile.id);
+  };
+
+  const openModConfig = async (mod: ProfileMod) => {
+    try {
+      const paths = await api.modConfigPaths(profile.id, mod.id);
+      if (paths.length === 0) showToast(t("mods.noConfig"));
+      openConfig(paths[0] ?? null);
+    } catch (error) {
+      showToast(errorText(error));
+    }
+  };
+
+  return async (mod: ProfileMod, latest: string | undefined): Promise<MenuItem[]> => {
     const details = await fetchPackage(queryClient, mod.id);
     const versions: MenuItem[] = (details?.versions ?? []).slice(0, VERSION_MENU_LIMIT).map((version) => ({
       label: version.version === mod.version ? `${version.version}  ✓` : version.version,
       disabled: version.version === mod.version,
       onSelect: () => modActions.installVersion(profile.id, mod.id, version.version),
     }));
-    const hasUpdate = mod.latest !== null && mod.latest !== mod.version;
+    const update: MenuItem = {
+      label: latest ? t("mods.updateTo", { version: latest }) : t("mods.update"),
+      icon: "↑",
+      disabled: !latest,
+      onSelect: () => latest && modActions.installVersion(profile.id, mod.id, latest),
+    };
 
     if (mod.isLoader) {
       return [
-        { label: t("mods.update"), icon: "↑", disabled: !hasUpdate, onSelect: () => modActions.update(profile.id, mod) },
+        update,
         { label: t("mods.chooseVersion"), icon: "≡", disabled: versions.length === 0, children: versions },
         { label: t("browse.openOnSite"), icon: "↗", onSelect: () => modActions.openOnSite(mod.packageUrl) },
       ];
     }
+    const sideItem = (side: Side | null, label: string): MenuItem => {
+      const current = side === null ? !mod.sideOverridden : mod.sideOverridden && mod.side === side;
+      return { label: current ? `${label}  ✓` : label, onSelect: () => setSide(mod, side) };
+    };
     return [
       {
         label: mod.enabled ? t("mods.disable") : t("mods.enable"),
         icon: mod.enabled ? "○" : "●",
         onSelect: () => modActions.toggle(profile.id, mod, queryClient),
       },
-      {
-        label: hasUpdate ? t("mods.updateTo", { version: mod.latest }) : t("mods.update"),
-        icon: "↑",
-        disabled: !hasUpdate,
-        onSelect: () => modActions.update(profile.id, mod),
-      },
+      update,
       { label: t("mods.chooseVersion"), icon: "≡", disabled: versions.length === 0, children: versions },
+      {
+        label: t("sides.menu"),
+        icon: "⇄",
+        children: [sideItem(null, t("sides.auto")), sideItem("all", t("sides.all")), sideItem("client", t("sides.client"))],
+      },
       { separator: true },
       { label: t("browse.openOnSite"), icon: "↗", disabled: !mod.packageUrl, onSelect: () => modActions.openOnSite(mod.packageUrl) },
       { label: t("mods.openModFolder"), icon: "▤", onSelect: () => modActions.openFolder(profile.id, mod) },
-      { label: t("mods.openConfig"), icon: "⚙", onSelect: () => modActions.openConfig(profile.id, mod, profile) },
+      { label: t("mods.openConfig"), icon: "⚙", onSelect: () => openModConfig(mod) },
       { separator: true },
       { label: t("mods.remove"), icon: "✕", danger: true, onSelect: () => modActions.remove(profile.id, mod, queryClient) },
     ];
   };
 }
 
-function ModRow({ profile, mod }: { profile: Profile; mod: ProfileMod }) {
+function ModRow({
+  profile,
+  mod,
+  latest,
+  issues,
+}: {
+  profile: Profile;
+  mod: ProfileMod;
+  latest: string | undefined;
+  issues: ProfileIssue[];
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const modMenu = useModMenu(profile);
-  const hasUpdate = mod.latest !== null && mod.latest !== mod.version;
+  const issueText = useIssueText();
+  const problems = issues.filter((issue) => issue.kind !== "deprecated");
 
   const openMenu = async (event: React.MouseEvent) => {
     event.preventDefault();
     const { clientX, clientY } = event;
-    const items = await modMenu(mod);
-    useContextMenu.getState().open(clientX, clientY, items);
+    useContextMenu.getState().open(clientX, clientY, await modMenu(mod, latest));
   };
 
   return (
@@ -174,14 +304,27 @@ function ModRow({ profile, mod }: { profile: Profile; mod: ProfileMod }) {
           <span className="text-xs text-phosphor">{mod.version}</span>
           <span className="text-xs text-ink-faint">· {mod.owner}</span>
           {mod.isLoader && <Tag tone="phosphor">{t("mods.loader")}</Tag>}
+          {!mod.isLoader && (
+            <span title={mod.sideOverridden ? t("sides.manual") : t("sides.fromCategories")}>
+              <Tag tone={mod.side === "client" ? "dim" : "phosphor"}>
+                {t(`sides.${mod.side}Short`)}
+                {mod.sideOverridden ? "*" : ""}
+              </Tag>
+            </span>
+          )}
           {mod.isDeprecated && <Tag tone="alarm">{t("mods.deprecated")}</Tag>}
-          {hasUpdate && <Tag tone="signal">{t("mods.updateAvailable", { version: mod.latest })}</Tag>}
+          {latest && <Tag tone="signal">{t("mods.updateAvailable", { version: latest })}</Tag>}
+          {problems.length > 0 && (
+            <span title={problems.map(issueText).join("\n")}>
+              <Tag tone="alarm">! {problems.length}</Tag>
+            </span>
+          )}
         </div>
         <div className="mt-0.5 truncate text-xs text-ink-dim">{mod.description}</div>
       </div>
-      {hasUpdate && (
-        <Button size="sm" variant="outline" onClick={() => modActions.update(profile.id, mod)}>
-          ↑ {mod.latest}
+      {latest && (
+        <Button size="sm" variant="outline" onClick={() => modActions.installVersion(profile.id, mod.id, latest)}>
+          ↑ {latest}
         </Button>
       )}
       {!mod.isLoader && (

@@ -21,6 +21,9 @@ pub async fn refresh_listing(
     job_id: String,
 ) -> AppResult<RefreshResult> {
     let guard = state.jobs.start(&app, job_id);
+    // A webview reload starts a second refresh while the first is still running in Rust; the second
+    // waits here and then finds the listing already up to date.
+    let _single = state.listing_refresh.lock().await;
     listing::refresh(&state.http, &state.paths.database(), &state.db, &guard.job).await
 }
 

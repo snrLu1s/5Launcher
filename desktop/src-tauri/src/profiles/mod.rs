@@ -1,4 +1,7 @@
 pub mod lock;
+pub mod config;
+pub mod meta;
+pub mod snapshots;
 pub mod transfer;
 
 use std::fs;
@@ -200,18 +203,23 @@ pub struct ProfileMod {
     pub is_deprecated: bool,
     pub categories: Vec<String>,
     pub package_url: Option<String>,
+    pub side: crate::install::health::Side,
+    pub side_overridden: bool,
 }
 
 #[tauri::command(async)]
 pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<ProfileMod>> {
     require(&state.db, &id)?;
     let lock = Lock::read(&state.paths.profile(&id))?;
+    let meta = meta::ProfileMeta::read(&state.paths.profile(&id))?;
     let conn = state.db.conn();
     lock.mods
         .into_iter()
         .map(|locked| {
             let summary = listing::summary(&conn, &locked.id)?;
             let (owner, name) = locked.id.split_once('-').unwrap_or(("", &locked.id));
+            let overridden = meta.side_override(&locked.id);
+            let automatic = crate::install::health::side_from_categories(summary.as_ref().map_or(&[][..], |s| &s.categories));
             Ok(ProfileMod {
                 is_loader: crate::install::layout::is_loader(&locked.id),
                 name: summary.as_ref().map(|s| s.name.clone()).unwrap_or_else(|| name.to_string()),
@@ -221,6 +229,8 @@ pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<Pro
                 latest: summary.as_ref().map(|s| s.latest.clone()),
                 is_deprecated: summary.as_ref().is_some_and(|s| s.is_deprecated),
                 package_url: summary.as_ref().map(|s| s.package_url.clone()),
+                side: overridden.unwrap_or(automatic),
+                side_overridden: overridden.is_some(),
                 categories: summary.map(|s| s.categories).unwrap_or_default(),
                 id: locked.id,
                 version: locked.version,
@@ -439,4 +449,91 @@ pub fn export_profile_file(state: State<'_, AppState>, profile_id: String, path:
     let lock = Lock::read(&profile_dir)?;
     let zip = crate::thunderstore::profile_code::build_export_zip(&profile_dir, &name, &lock)?;
     crate::fsutil::write_atomic(std::path::Path::new(&path), &zip)
+}
+
+#[tauri::command(async)]
+pub fn set_mod_side(
+    state: State<'_, AppState>,
+    profile_id: String,
+    id: String,
+    side: Option<crate::install::health::Side>,
+) -> AppResult<()> {
+    require(&state.db, &profile_id)?;
+    let dir = state.paths.profile(&profile_id);
+    let mut profile_meta = meta::ProfileMeta::read(&dir)?;
+    profile_meta.set_side(&id, side);
+    profile_meta.write(&dir)
+}
+
+#[tauri::command(async)]
+pub fn list_snapshots(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<snapshots::Snapshot>> {
+    require(&state.db, &profile_id)?;
+    snapshots::list(&state.paths.profile(&profile_id))
+}
+
+#[tauri::command(async)]
+pub fn delete_snapshot(state: State<'_, AppState>, profile_id: String, snapshot_id: String) -> AppResult<()> {
+    require(&state.db, &profile_id)?;
+    snapshots::delete(&state.paths.profile(&profile_id), &snapshot_id)
+}
+
+/// Takes a "rollback" snapshot of the current state first, so a rollback can itself be undone.
+#[tauri::command]
+pub async fn restore_snapshot(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    snapshot_id: String,
+    job_id: String,
+) -> AppResult<Profile> {
+    require(&state.db, &profile_id)?;
+    let _busy = state.busy.claim(&profile_id)?;
+    let dir = state.paths.profile(&profile_id);
+    let target_lock = snapshots::lock_of(&dir, &snapshot_id)?;
+    let staged_configs = snapshots::stage_configs(&dir, &snapshot_id)?;
+    let target = target_from_lock(&state, &target_lock)?;
+
+    snapshots::create(&dir, "rollback")?;
+    let guard = state.jobs.start(&app, job_id);
+    let restored = materialize(&state, &profile_id, &target, Vec::new(), &guard.job).await;
+    if let Err(err) = restored {
+        let _ = fs::remove_dir_all(&staged_configs);
+        return Err(err);
+    }
+    snapshots::swap_in_configs(&dir, &staged_configs, &state.paths.temp())?;
+    get_profile(&state, &profile_id)
+}
+
+#[tauri::command(async)]
+pub fn list_configs(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<config::ConfigFileInfo>> {
+    require(&state.db, &profile_id)?;
+    config::list(&state.paths.profile(&profile_id))
+}
+
+#[tauri::command(async)]
+pub fn read_config(state: State<'_, AppState>, profile_id: String, path: String) -> AppResult<config::ConfigFile> {
+    require(&state.db, &profile_id)?;
+    config::read(&config::resolve(&state.paths.profile(&profile_id), &path)?)
+}
+
+#[tauri::command(async)]
+pub fn save_config(
+    state: State<'_, AppState>,
+    profile_id: String,
+    path: String,
+    changes: Vec<config::ConfigChange>,
+) -> AppResult<config::ConfigFile> {
+    require(&state.db, &profile_id)?;
+    config::save(&config::resolve(&state.paths.profile(&profile_id), &path)?, &changes)
+}
+
+/// Paths of `.cfg` files relative to `BepInEx/config`, best guess first, for "Open config" on a mod.
+#[tauri::command(async)]
+pub fn mod_config_paths(state: State<'_, AppState>, profile_id: String, id: String) -> AppResult<Vec<String>> {
+    require(&state.db, &profile_id)?;
+    let dir = config::config_dir(&state.paths.profile(&profile_id));
+    Ok(find_configs(&dir, &id)
+        .into_iter()
+        .filter_map(|path| path.strip_prefix(&dir).ok().map(|p| p.to_string_lossy().replace('\\', "/")))
+        .collect())
 }

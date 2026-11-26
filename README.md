@@ -124,3 +124,33 @@ How to check:
 Checked live:
 - Exported `pip` as a code and as a file, then imported both back as `pip (2)` and `pip (3)`. All three `profile.lock.json` files are byte-identical, with the same archive sha256 and the same config hashes.
 - A hand-made `.r2z` with a non-existent mod, a non-existent version, and a disabled mod, zipped by PowerShell with backslash paths: the missing mod is warned about and skipped, the version falls back to latest, and the disabled mod is installed as `*.old`.
+
+### Updates, snapshots, problems, sides, config editor
+
+Each profile has three tabs: **Mods / Configs / Snapshots**.
+
+- **Updates**: a banner shows how many mods have a newer version. "Review" opens a list with checkboxes and each mod's changelog (`/api/cyberstorm/…/changelog/`, shown before updating). The selected mods go through the usual install plan. Single mods update from the row button or the menu ("Update to X", "Choose version ▸").
+- **Snapshots**: taken automatically before every install, update, and removal. A snapshot holds the exact lock (archive hashes) and a copy of `BepInEx/config`; mods are not copied because the shared cache keeps them. The last 10 are kept. "Roll back" first saves the current state as a "before rollback" snapshot, so a rollback can be undone, then restores mods and swaps the whole config folder.
+- **Problems** (a collapsible panel plus a badge on each mod):
+  - deprecated packages;
+  - dependencies that are missing, disabled, or older than required;
+  - the same DLL shipped by several enabled mods;
+  - the same package name under different authors (forks and re-uploads).
+- **Who needs it**: worked out from Thunderstore categories. "Client-side" without "Server-side" means client only; everything else means every player. It can be overridden per mod from the menu (stored in `profile.meta.json`; the tag shows `*`). Phase 3 sync will use this.
+- **Config editor**: parses BepInEx `.cfg` (sections, `##` descriptions, `# Setting type`, `# Default value`, `# Acceptable values` / `value range`, flag enums). Field types:
+  - toggles for booleans;
+  - dropdowns for enums;
+  - chips for flags;
+  - slider plus number for ranges;
+  - number or text inputs for everything else.
+
+  Per-field reset to default, dirty tracking, and "discard" with confirmation. Saving rewrites only the changed `Key = Value` lines: comments, order, and the rest of the file stay byte-identical. "Open config" in a mod's menu jumps to its file.
+
+Fixed along the way: a webview reload during a listing refresh started a second refresh in parallel, and the two corrupted each other's staging tables. That left 17k of 52k packages and caused bogus "not on Thunderstore" warnings. Refreshes are now serialized in Rust, the staging table is checked against the number of packages read before it is swapped in, and a stored package count makes a damaged listing re-download itself.
+
+Checked live on a test profile:
+1. Update 3 mods. The plan is shown, and LethalLib stays disabled after updating.
+2. Roll back. The build hash returns to the previous one and a "before rollback" snapshot appears.
+3. Toggle two settings in `BepInEx.cfg`. The diff against the snapshot copy is exactly those 2 lines.
+4. Disable a dependency. The panel reports "LethalLib needs HookGenPatcher, which is disabled".
+5. Mark MoreCompany as client only from the menu.

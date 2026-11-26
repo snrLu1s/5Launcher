@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type Screen = "mods" | "browse" | "group" | "settings" | "logs";
+export type ProfileTab = "mods" | "configs" | "snapshots";
 
 interface UiState {
   screen: Screen;
@@ -9,6 +10,10 @@ interface UiState {
   scanlines: boolean;
   toast: string | null;
   renamingProfileId: string | null;
+  profileTab: ProfileTab;
+  configPath: string | null;
+  openConfig: (path: string | null) => void;
+  setProfileTab: (tab: ProfileTab) => void;
   setRenamingProfileId: (id: string | null) => void;
   setScreen: (screen: Screen) => void;
   setProfileId: (id: string | null) => void;
@@ -24,9 +29,13 @@ export const useUi = create<UiState>()(
       scanlines: true,
       toast: null,
       renamingProfileId: null,
+      profileTab: "mods",
+      configPath: null,
+      openConfig: (configPath) => set({ screen: "mods", profileTab: "configs", configPath }),
+      setProfileTab: (profileTab) => set({ profileTab }),
       setRenamingProfileId: (renamingProfileId) => set({ renamingProfileId }),
       setScreen: (screen) => set({ screen }),
-      setProfileId: (profileId) => set({ profileId }),
+      setProfileId: (profileId) => set({ profileId, configPath: null }),
       setScanlines: (scanlines) => set({ scanlines }),
       showToast: (toast) => set({ toast }),
     }),
