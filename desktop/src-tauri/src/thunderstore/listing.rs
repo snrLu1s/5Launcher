@@ -1,0 +1,455 @@
+use std::io::Read;
+use std::path::Path;
+
+use flate2::read::{DeflateDecoder, GzDecoder};
+use flate2::write::DeflateEncoder;
+use flate2::Compression;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::db::Db;
+use crate::error::{AppError, AppResult};
+use crate::jobs::{Job, ProgressSink};
+
+pub const COMMUNITY: &str = "lethal-company";
+const INDEX_URL: &str = "https://thunderstore.io/c/lethal-company/api/v1/package-listing-index/";
+const LISTING_HASH_KEY: &str = "listing_hash";
+const LISTING_UPDATED_KEY: &str = "listing_updated_at";
+
+#[derive(Deserialize)]
+struct RawPackage {
+    full_name: String,
+    owner: String,
+    name: String,
+    package_url: String,
+    date_updated: String,
+    rating_score: i64,
+    is_pinned: bool,
+    is_deprecated: bool,
+    has_nsfw_content: bool,
+    categories: Vec<String>,
+    versions: Vec<RawVersion>,
+}
+
+#[derive(Deserialize)]
+struct RawVersion {
+    version_number: String,
+    description: String,
+    icon: String,
+    dependencies: Vec<String>,
+    download_url: String,
+    downloads: i64,
+    date_created: String,
+    #[serde(default)]
+    file_size: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshResult {
+    pub changed: bool,
+    pub packages: u64,
+}
+
+/// The index URL redirects to a content-addressed blob, so the final URL doubles as a change marker.
+pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job) -> AppResult<RefreshResult> {
+    job.report("index", None, 0, 0);
+    let response = http.get(INDEX_URL).send().await?.error_for_status()?;
+    let marker = response.url().path().to_string();
+    let index_gz = response.bytes().await?;
+
+    let known = db.setting(LISTING_HASH_KEY)?;
+    if known.as_deref() == Some(marker.as_str()) && package_count(&db.conn())? > 0 {
+        return Ok(RefreshResult { changed: false, packages: package_count(&db.conn())? });
+    }
+
+    let chunk_urls: Vec<String> = serde_json::from_slice(&gunzip(&index_gz)?)?;
+    let total = chunk_urls.len() as u64;
+    let mut chunks = Vec::with_capacity(chunk_urls.len());
+    for (index, url) in chunk_urls.iter().enumerate() {
+        job.check()?;
+        job.report("download", None, index as u64, total);
+        chunks.push(http.get(url).send().await?.error_for_status()?.bytes().await?);
+    }
+
+    job.report("store", None, 0, total);
+    let db_path = db_path.to_path_buf();
+    let store_job = job.clone();
+    tokio::task::spawn_blocking(move || store_chunks(&db_path, &chunks, &store_job))
+        .await
+        .map_err(|err| AppError::Other(err.to_string()))??;
+
+    db.set_setting(LISTING_HASH_KEY, &marker)?;
+    db.set_setting(LISTING_UPDATED_KEY, &crate::db::now_unix().to_string())?;
+    Ok(RefreshResult { changed: true, packages: package_count(&db.conn())? })
+}
+
+/// Uses its own connection so the UI keeps reading the previous listing (WAL snapshot) until commit.
+fn store_chunks(db_path: &Path, chunks: &[bytes::Bytes], job: &Job) -> AppResult<()> {
+    let mut writer = Connection::open(db_path)?;
+    writer.busy_timeout(std::time::Duration::from_secs(30))?;
+    let tx = writer.transaction()?;
+    tx.execute_batch("DELETE FROM packages; DELETE FROM packages_fts;")?;
+    let total = chunks.len() as u64;
+    for (index, chunk) in chunks.iter().enumerate() {
+        job.check()?;
+        job.report("store", None, index as u64, total);
+        let packages: Vec<RawPackage> = serde_json::from_slice(&gunzip(chunk)?)?;
+        insert_packages(&tx, &packages)?;
+    }
+    job.check()?;
+    tx.commit()?;
+    writer.execute_batch("PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    job.report("store", None, total, total);
+    Ok(())
+}
+
+/// Modpacks repeat hundreds of dependencies in every version (a few hundred MB of text in total).
+/// Consecutive versions are nearly identical, so deflating all versions of a package together
+/// shrinks that by more than an order of magnitude.
+fn encode_versions(versions: &[VersionInfo]) -> AppResult<Vec<u8>> {
+    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+    serde_json::to_writer(&mut encoder, versions)?;
+    Ok(encoder.finish()?)
+}
+
+fn decode_versions(blob: &[u8]) -> AppResult<Vec<VersionInfo>> {
+    Ok(serde_json::from_reader(DeflateDecoder::new(blob))?)
+}
+
+fn gunzip(bytes: &[u8]) -> AppResult<Vec<u8>> {
+    if !bytes.starts_with(&[0x1f, 0x8b]) {
+        return Ok(bytes.to_vec());
+    }
+    let mut out = Vec::with_capacity(bytes.len() * 8);
+    GzDecoder::new(bytes).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+fn insert_packages(conn: &Connection, packages: &[RawPackage]) -> AppResult<()> {
+    let mut insert_package = conn.prepare_cached(
+        "INSERT OR REPLACE INTO packages (full_name, owner, name, description, icon, package_url, categories,
+            rating, downloads, date_updated, is_pinned, is_deprecated, is_nsfw, latest, versions)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+    )?;
+    let mut insert_fts =
+        conn.prepare_cached("INSERT INTO packages_fts (full_name, name, owner, description) VALUES (?1, ?2, ?3, ?4)")?;
+
+    for package in packages {
+        let Some(latest) = package.versions.first() else { continue };
+        let downloads: i64 = package.versions.iter().map(|v| v.downloads).sum();
+        let versions: Vec<VersionInfo> = package
+            .versions
+            .iter()
+            .map(|v| VersionInfo {
+                version: v.version_number.clone(),
+                dependencies: v.dependencies.clone(),
+                download_url: v.download_url.clone(),
+                file_size: v.file_size,
+                downloads: v.downloads,
+                date_created: v.date_created.clone(),
+            })
+            .collect();
+        insert_package.execute(params![
+            package.full_name,
+            package.owner,
+            package.name,
+            latest.description,
+            latest.icon,
+            package.package_url,
+            serde_json::to_string(&package.categories)?,
+            package.rating_score,
+            downloads,
+            package.date_updated,
+            package.is_pinned,
+            package.is_deprecated,
+            package.has_nsfw_content,
+            latest.version_number,
+            encode_versions(&versions)?,
+        ])?;
+        insert_fts.execute(params![package.full_name, package.name, package.owner, latest.description])?;
+    }
+    Ok(())
+}
+
+pub fn package_count(conn: &Connection) -> AppResult<u64> {
+    Ok(conn.query_row("SELECT COUNT(*) FROM packages", [], |row| row.get(0))?)
+}
+
+pub fn last_updated(db: &Db) -> AppResult<Option<i64>> {
+    Ok(db.setting(LISTING_UPDATED_KEY)?.and_then(|value| value.parse().ok()))
+}
+
+#[derive(Clone, Copy, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum SortOrder {
+    #[default]
+    Popular,
+    Updated,
+    Rating,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SearchQuery {
+    pub text: String,
+    pub categories: Vec<String>,
+    pub sort: SortOrder,
+    pub include_deprecated: bool,
+    pub include_nsfw: bool,
+    pub offset: u32,
+    pub limit: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageSummary {
+    pub full_name: String,
+    pub owner: String,
+    pub name: String,
+    pub description: String,
+    pub icon: String,
+    pub package_url: String,
+    pub categories: Vec<String>,
+    pub rating: i64,
+    pub downloads: i64,
+    pub date_updated: String,
+    pub is_deprecated: bool,
+    pub latest: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPage {
+    pub items: Vec<PackageSummary>,
+    pub total: u64,
+}
+
+const SUMMARY_COLUMNS: &str = "p.full_name, p.owner, p.name, p.description, p.icon, p.package_url, p.categories,
+    p.rating, p.downloads, p.date_updated, p.is_deprecated, p.latest";
+
+fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<PackageSummary> {
+    let categories: String = row.get(6)?;
+    Ok(PackageSummary {
+        full_name: row.get(0)?,
+        owner: row.get(1)?,
+        name: row.get(2)?,
+        description: row.get(3)?,
+        icon: row.get(4)?,
+        package_url: row.get(5)?,
+        categories: serde_json::from_str(&categories).unwrap_or_default(),
+        rating: row.get(7)?,
+        downloads: row.get(8)?,
+        date_updated: row.get(9)?,
+        is_deprecated: row.get(10)?,
+        latest: row.get(11)?,
+    })
+}
+
+/// The trigram index matches substrings ("compan" finds MoreCompany) but needs at least three characters,
+/// so shorter terms fall back to LIKE on the name.
+fn text_conditions(text: &str, conditions: &mut Vec<String>, values: &mut Vec<Box<dyn rusqlite::ToSql>>) {
+    let terms = text.split(|c: char| !c.is_alphanumeric()).filter(|term| !term.is_empty());
+    let (long, short): (Vec<&str>, Vec<&str>) = terms.partition(|term| term.chars().count() >= 3);
+    if !long.is_empty() {
+        let expression = long.iter().map(|term| format!("\"{term}\"")).collect::<Vec<_>>().join(" ");
+        conditions.push("p.full_name IN (SELECT full_name FROM packages_fts WHERE packages_fts MATCH ?)".to_string());
+        values.push(Box::new(expression));
+    }
+    for term in short {
+        conditions.push("p.full_name LIKE ?".to_string());
+        values.push(Box::new(format!("%{term}%")));
+    }
+}
+
+pub fn search(conn: &Connection, query: &SearchQuery) -> AppResult<SearchPage> {
+    let mut conditions = Vec::new();
+    let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+
+    text_conditions(&query.text, &mut conditions, &mut values);
+    for category in &query.categories {
+        conditions.push("EXISTS (SELECT 1 FROM json_each(p.categories) WHERE value = ?)".to_string());
+        values.push(Box::new(category.clone()));
+    }
+    if !query.include_deprecated {
+        conditions.push("p.is_deprecated = 0".to_string());
+    }
+    if !query.include_nsfw {
+        conditions.push("p.is_nsfw = 0".to_string());
+    }
+
+    let filter = if conditions.is_empty() { String::new() } else { format!("WHERE {}", conditions.join(" AND ")) };
+    let order = match query.sort {
+        SortOrder::Popular => "p.is_pinned DESC, p.downloads DESC",
+        SortOrder::Updated => "p.date_updated DESC",
+        SortOrder::Rating => "p.rating DESC, p.downloads DESC",
+    };
+    let params: Vec<&dyn rusqlite::ToSql> = values.iter().map(|value| value.as_ref()).collect();
+
+    let total: u64 =
+        conn.query_row(&format!("SELECT COUNT(*) FROM packages p {filter}"), params.as_slice(), |row| row.get(0))?;
+    let limit = query.limit.clamp(1, 200);
+    let sql = format!("SELECT {SUMMARY_COLUMNS} FROM packages p {filter} ORDER BY {order} LIMIT {limit} OFFSET {}", query.offset);
+    let items = conn
+        .prepare(&sql)?
+        .query_map(params.as_slice(), summary_from_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(SearchPage { items, total })
+}
+
+pub fn categories(conn: &Connection) -> AppResult<Vec<String>> {
+    Ok(conn
+        .prepare("SELECT DISTINCT value FROM packages, json_each(packages.categories) ORDER BY value")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub fn summary(conn: &Connection, full_name: &str) -> AppResult<Option<PackageSummary>> {
+    Ok(conn
+        .query_row(&format!("SELECT {SUMMARY_COLUMNS} FROM packages p WHERE p.full_name = ?1"), [full_name], summary_from_row)
+        .optional()?)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInfo {
+    pub version: String,
+    pub dependencies: Vec<String>,
+    pub download_url: String,
+    pub file_size: i64,
+    pub downloads: i64,
+    pub date_created: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct CatalogPackage {
+    pub full_name: String,
+    pub is_deprecated: bool,
+    /// Newest first.
+    pub versions: Vec<VersionInfo>,
+}
+
+impl CatalogPackage {
+    pub fn version(&self, version: &str) -> Option<&VersionInfo> {
+        self.versions.iter().find(|v| v.version == version)
+    }
+
+    pub fn latest(&self) -> Option<&VersionInfo> {
+        self.versions.first()
+    }
+}
+
+pub trait Catalog {
+    fn package(&self, full_name: &str) -> AppResult<Option<CatalogPackage>>;
+}
+
+pub struct DbCatalog<'a>(pub &'a Connection);
+
+impl Catalog for DbCatalog<'_> {
+    fn package(&self, full_name: &str) -> AppResult<Option<CatalogPackage>> {
+        let header = self
+            .0
+            .query_row("SELECT is_deprecated FROM packages WHERE full_name = ?1", [full_name], |row| row.get::<_, bool>(0))
+            .optional()?;
+        let Some(is_deprecated) = header else { return Ok(None) };
+        let mut versions = versions(self.0, full_name)?;
+        versions.sort_by(|a, b| super::version::compare(&b.version, &a.version));
+        Ok(Some(CatalogPackage {
+            full_name: full_name.to_string(),
+            is_deprecated,
+            versions,
+        }))
+    }
+}
+
+pub fn versions(conn: &Connection, full_name: &str) -> AppResult<Vec<VersionInfo>> {
+    let blob: Option<Vec<u8>> = conn
+        .prepare_cached("SELECT versions FROM packages WHERE full_name = ?1")?
+        .query_row([full_name], |row| row.get(0))
+        .optional()?;
+    let Some(blob) = blob else { return Ok(Vec::new()) };
+    let mut versions = decode_versions(&blob)?;
+    versions.sort_by(|a, b| super::version::compare(&b.version, &a.version));
+    Ok(versions)
+}
+
+pub fn require_listing(conn: &Connection) -> AppResult<()> {
+    if package_count(conn)? == 0 {
+        return Err(AppError::ListingEmpty);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw(full_name: &str, description: &str, categories: &[&str], downloads: i64) -> RawPackage {
+        let (owner, name) = full_name.split_once('-').unwrap();
+        RawPackage {
+            full_name: full_name.into(),
+            owner: owner.into(),
+            name: name.into(),
+            package_url: String::new(),
+            date_updated: "2026-01-01".into(),
+            rating_score: 1,
+            is_pinned: false,
+            is_deprecated: false,
+            has_nsfw_content: false,
+            categories: categories.iter().map(|c| c.to_string()).collect(),
+            versions: vec![RawVersion {
+                version_number: "1.0.0".into(),
+                description: description.into(),
+                icon: String::new(),
+                dependencies: vec![],
+                download_url: String::new(),
+                downloads,
+                date_created: "2026-01-01".into(),
+                file_size: 10,
+            }],
+        }
+    }
+
+    #[test]
+    fn stores_and_reads_back_all_versions() {
+        let db = Db::in_memory().unwrap();
+        let conn = db.conn();
+        let mut package = raw("A-Pack", "modpack", &["Modpacks"], 1);
+        package.versions[0].dependencies = vec!["BepInEx-BepInExPack-5.4.2100".into(), "A-Lib-1.0.0".into()];
+        let mut older = raw("A-Pack", "modpack", &[], 1).versions.remove(0);
+        older.version_number = "0.9.0".into();
+        package.versions.push(older);
+        insert_packages(&conn, &[package]).unwrap();
+
+        let stored = versions(&conn, "A-Pack").unwrap();
+        assert_eq!(stored.iter().map(|v| v.version.as_str()).collect::<Vec<_>>(), ["1.0.0", "0.9.0"]);
+        assert_eq!(stored[0].dependencies, ["BepInEx-BepInExPack-5.4.2100", "A-Lib-1.0.0"]);
+        assert!(versions(&conn, "A-Missing").unwrap().is_empty());
+    }
+
+    #[test]
+    fn searches_by_text_and_category() {
+        let db = Db::in_memory().unwrap();
+        let conn = db.conn();
+        insert_packages(
+            &conn,
+            &[
+                raw("notnotnotswipez-MoreCompany", "More players in lobby", &["Misc"], 100),
+                raw("anon-LateCompany", "Join late", &["Misc", "Server-side"], 50),
+                raw("anon-Suits", "Cosmetic suits", &["Suits"], 500),
+            ],
+        )
+        .unwrap();
+
+        let by_text = search(&conn, &SearchQuery { text: "compan".into(), ..Default::default() }).unwrap();
+        assert_eq!(by_text.total, 2);
+        assert_eq!(by_text.items[0].full_name, "notnotnotswipez-MoreCompany");
+
+        let by_category =
+            search(&conn, &SearchQuery { categories: vec!["Server-side".into()], ..Default::default() }).unwrap();
+        assert_eq!(by_category.items.len(), 1);
+        assert_eq!(by_category.items[0].name, "LateCompany");
+
+        assert_eq!(categories(&conn).unwrap(), vec!["Misc", "Server-side", "Suits"]);
+    }
+}

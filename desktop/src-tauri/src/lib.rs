@@ -1,0 +1,119 @@
+mod db;
+mod error;
+mod fsutil;
+mod game;
+mod install;
+mod jobs;
+mod logs;
+mod paths;
+mod profiles;
+mod thunderstore;
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+
+use tauri::Manager;
+
+use db::Db;
+use error::{AppError, AppResult};
+use jobs::Jobs;
+use paths::AppPaths;
+
+pub struct AppState {
+    pub paths: AppPaths,
+    pub db: Db,
+    pub http: reqwest::Client,
+    pub jobs: Arc<Jobs>,
+    pub busy: Arc<BusyProfiles>,
+}
+
+/// Two operations on the same profile at once would race on its files and lock.
+#[derive(Default)]
+pub struct BusyProfiles(Mutex<HashSet<String>>);
+
+pub struct BusyGuard {
+    owner: Arc<BusyProfiles>,
+    id: String,
+}
+
+impl BusyProfiles {
+    pub fn claim(self: &Arc<Self>, id: &str) -> AppResult<BusyGuard> {
+        if !self.0.lock().unwrap().insert(id.to_string()) {
+            return Err(AppError::ProfileBusy);
+        }
+        Ok(BusyGuard { owner: Arc::clone(self), id: id.to_string() })
+    }
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.owner.0.lock().unwrap().remove(&self.id);
+    }
+}
+
+fn build_state(app: &tauri::App) -> Result<AppState, Box<dyn std::error::Error>> {
+    let paths = AppPaths::new(app.path().app_data_dir()?)?;
+    let db = Db::open(&paths.database())?;
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("5Launcher/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()?;
+    recover_interrupted_installs(&paths);
+    Ok(AppState { paths, db, http, jobs: Arc::default(), busy: Arc::default() })
+}
+
+fn recover_interrupted_installs(paths: &AppPaths) {
+    let _ = std::fs::remove_dir_all(paths.temp());
+    let _ = std::fs::create_dir_all(paths.temp());
+    let Ok(entries) = std::fs::read_dir(paths.profiles()) else { return };
+    for entry in entries.flatten() {
+        match install::apply::recover(paths, &entry.path()) {
+            Ok(true) => tracing::warn!(profile = ?entry.file_name(), "finished an interrupted install"),
+            Ok(false) => {}
+            Err(err) => tracing::error!(profile = ?entry.file_name(), %err, "could not recover profile"),
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let log_dir = app.path().app_data_dir()?.join("logs");
+            std::fs::create_dir_all(&log_dir)?;
+            app.manage(logs::init(&log_dir));
+            app.manage(build_state(app)?);
+            tracing::info!(version = env!("CARGO_PKG_VERSION"), "started");
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            game::game_info,
+            game::set_game_dir,
+            game::set_active_profile,
+            game::launch_game,
+            game::remove_doorstop,
+            profiles::list_profiles,
+            profiles::create_profile,
+            profiles::rename_profile,
+            profiles::clone_profile,
+            profiles::delete_profile,
+            profiles::profile_mods,
+            profiles::profile_lock,
+            thunderstore::listing_status,
+            thunderstore::refresh_listing,
+            thunderstore::search_packages,
+            thunderstore::package_categories,
+            thunderstore::package_details,
+            thunderstore::package_document,
+            install::preview_install,
+            install::install_mods,
+            install::uninstall_mod,
+            install::set_mod_enabled,
+            install::cancel_job,
+            logs::launcher_log_dir,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running 5Launcher");
+}

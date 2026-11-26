@@ -1,0 +1,49 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  GameInfo,
+  InstallPlan,
+  InstallRequest,
+  ListingStatus,
+  Lock,
+  PackageDetails,
+  Profile,
+  ProfileMod,
+  RefreshResult,
+  SearchPage,
+  SearchQuery,
+} from "./types";
+
+export const api = {
+  gameInfo: () => invoke<GameInfo>("game_info"),
+  setGameDir: (path: string) => invoke<GameInfo>("set_game_dir", { path }),
+  setActiveProfile: (id: string) => invoke<void>("set_active_profile", { id }),
+  launchGame: (profileId: string | null) => invoke<void>("launch_game", { profileId }),
+  removeDoorstop: () => invoke<void>("remove_doorstop"),
+
+  listProfiles: () => invoke<Profile[]>("list_profiles"),
+  createProfile: (name: string) => invoke<Profile>("create_profile", { name }),
+  renameProfile: (id: string, name: string) => invoke<Profile>("rename_profile", { id, name }),
+  cloneProfile: (id: string, name: string, jobId: string) => invoke<Profile>("clone_profile", { id, name, jobId }),
+  deleteProfile: (id: string) => invoke<void>("delete_profile", { id }),
+  profileMods: (id: string) => invoke<ProfileMod[]>("profile_mods", { id }),
+  profileLock: (id: string) => invoke<Lock>("profile_lock", { id }),
+
+  listingStatus: () => invoke<ListingStatus>("listing_status"),
+  refreshListing: (jobId: string) => invoke<RefreshResult>("refresh_listing", { jobId }),
+  searchPackages: (query: SearchQuery) => invoke<SearchPage>("search_packages", { query }),
+  packageCategories: () => invoke<string[]>("package_categories"),
+  packageDetails: (fullName: string) => invoke<PackageDetails>("package_details", { fullName }),
+  packageDocument: (owner: string, name: string, version: string, document: "readme" | "changelog") =>
+    invoke<string | null>("package_document", { owner, name, version, document }),
+
+  previewInstall: (profileId: string, requests: InstallRequest[]) =>
+    invoke<InstallPlan>("preview_install", { profileId, requests }),
+  installMods: (profileId: string, requests: InstallRequest[], jobId: string) =>
+    invoke<InstallPlan>("install_mods", { profileId, requests, jobId }),
+  uninstallMod: (profileId: string, id: string) => invoke<void>("uninstall_mod", { profileId, id }),
+  setModEnabled: (profileId: string, id: string, enabled: boolean) =>
+    invoke<void>("set_mod_enabled", { profileId, id, enabled }),
+  cancelJob: (jobId: string) => invoke<boolean>("cancel_job", { jobId }),
+
+  launcherLogDir: () => invoke<string>("launcher_log_dir"),
+};

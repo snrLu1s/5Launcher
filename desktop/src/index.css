@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "DejaVu Sans Mono", ui-monospace, monospace;
+  --color-void: #070906;
+  --color-panel: #0e120c;
+  --color-panel-raised: #151b12;
+  --color-line: #263021;
+  --color-ink: #d6e4c8;
+  --color-ink-dim: #7f9174;
+  --color-signal: #ff8a1e;
+  --color-signal-dim: #a3561a;
+  --color-phosphor: #6dff8e;
+  --color-phosphor-dim: #2f7a43;
+  --color-alarm: #ff4d3d;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-void);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+::selection {
+  background: var(--color-signal);
+  color: var(--color-void);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-panel);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border: 2px solid var(--color-panel);
+}
+
+.glow {
+  text-shadow: 0 0 6px color-mix(in srgb, currentColor 55%, transparent);
+}
+
+.crt::after {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background:
+    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 60%, rgb(0 0 0 / 0.45) 100%);
+}
+
+.readme {
+  user-select: text;
+  line-height: 1.55;
+}
+.readme h1,
+.readme h2,
+.readme h3 {
+  color: var(--color-signal);
+  margin: 1.2em 0 0.4em;
+  font-weight: 700;
+}
+.readme h1 {
+  font-size: 1.3em;
+}
+.readme h2 {
+  font-size: 1.15em;
+}
+.readme a {
+  color: var(--color-phosphor);
+  text-decoration: underline;
+}
+.readme p,
+.readme ul,
+.readme ol,
+.readme pre {
+  margin: 0.5em 0;
+}
+.readme ul {
+  list-style: square;
+  padding-left: 1.4em;
+}
+.readme ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.readme code {
+  background: var(--color-panel-raised);
+  padding: 0 0.3em;
+}
+.readme pre {
+  background: var(--color-panel-raised);
+  padding: 0.6em;
+  overflow-x: auto;
+}
+.readme img {
+  max-width: 100%;
+}
+.readme table {
+  border-collapse: collapse;
+}
+.readme td,
+.readme th {
+  border: 1px solid var(--color-line);
+  padding: 0.2em 0.5em;
+}

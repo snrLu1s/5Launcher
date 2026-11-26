@@ -1,0 +1,70 @@
+# 5Launcher
+
+Mod launcher for Lethal Company with Thunderstore profiles and (soon) build syncing inside a group of friends.
+
+- `desktop/` — Tauri 2 app (Rust backend in `src-tauri`, React + TypeScript + Tailwind frontend in `src`)
+- `assets/icon.png` — source icon; `npx tauri icon ../assets/icon.png` regenerates `desktop/src-tauri/icons`
+
+## Development
+
+Requirements on Windows: Rust (MSVC toolchain), Node.js LTS, Visual Studio Build Tools with the C++ workload, WebView2 (ships with Windows 11).
+
+```powershell
+cd desktop
+npm install
+npm run tauri dev
+```
+
+Tests:
+
+```powershell
+cd desktop/src-tauri
+cargo test                      # unit tests
+cargo test -- --ignored live    # end-to-end install against the real Thunderstore (needs internet)
+```
+
+```powershell
+cd desktop
+npm run build                   # typecheck + production frontend build
+```
+
+Launcher data lives in `%APPDATA%\dev.fivelauncher.app\`:
+
+| Path | What |
+|---|---|
+| `launcher.db` | SQLite: profiles, settings, Thunderstore listing cache (FTS5 trigram search), archive index |
+| `cache/archives/<sha256>.zip` | downloaded mod archives, shared by all profiles |
+| `cache/extracted/<sha256>/` | unpacked archives; profile mod files are hard links into here |
+| `profiles/<id>/` | one BepInEx install per profile + `profile.lock.json` |
+| `logs/launcher.*.log` | launcher logs, rotated daily, 7 kept |
+
+## Phase 1 — core: game, profiles, installing mods
+
+Done:
+
+- **Game detection** via the Steam registry key → `libraryfolders.vdf` → `appmanifest_1966720.acf`, with a manual folder picker in Settings.
+- **Profiles**: create, rename, clone, delete. Each profile is its own folder with its own BepInExPack. Cloning copies configs and re-links mods from the cache instead of copying them.
+- **Launching** through `steam.exe -applaunch 1966720` with Doorstop arguments pointing at the profile's preloader. Doorstop v3/v4 is detected from the profile's `.doorstop_version`, the same way r2modman does it. The only files placed in the game folder are `winhttp.dll` and a `doorstop_config.ini` with `enabled = false`, so starting the game from Steam directly stays vanilla. A proxy left by another manager is backed up and restored by "Remove Doorstop" in Settings. "Vanilla" launches with Doorstop forced off.
+- **Thunderstore browser**: the chunked `package-listing-index` is cached in SQLite and refreshed at startup and then hourly. It is only re-downloaded when the index blob changes. Supports search, category filter, sort (popular / updated / rating), versions, dependencies, and readme/changelog (`/api/cyberstorm/...`, sanitized with DOMPurify).
+- **Installing** resolves dependencies recursively: dependency versions are lower bounds, the newest required version wins, explicitly chosen versions are pinned, and stale dependencies are pruned. Before installing, a plan shows what will be added, updated, or removed, plus warnings (missing or deprecated packages, unavailable versions). Files are routed with r2modman's BepInEx rules (`plugins`, `core`, `patchers`, `monomod` per-mod folders, `config` shared), so profiles stay interchangeable with r2modman.
+- **Enable/disable** without removing, by renaming files to `*.old` (r2modman convention).
+- **Shared archive cache**: one copy of each archive and its unpacked files; profiles hard-link to it (falling back to a copy on another drive). Configs are always real copies, and an update never overwrites a config the player already has.
+- **Lock file** `profile.lock.json`: the exact version and archive sha256 of every mod, plus a hash of the whole list (`sha256` over `id@version:enabled` lines, sorted). It changes only on an explicit install, remove, or toggle.
+- **Safety**:
+  - Archives are streamed to a temp file while hashing, and the size is checked against Thunderstore's `file_size`. A sha256 from a lock file must match exactly.
+  - Zip entries with `..`, absolute paths, drive letters, NTFS streams, or symlinks are rejected. Entry count and unpacked size are capped.
+  - Every install is staged in `.staging/` and committed with renames. The lock is written last, and a marker file lets an interrupted install finish on the next start.
+- Long operations report progress to the bottom bar and can be cancelled. Errors are mapped to plain-language RU/EN messages (Russian by default).
+
+How to check:
+
+1. `npm run tauri dev` in `desktop/`. The mod list starts downloading in the background (bottom bar).
+2. Settings shows the detected game folder (or pick it).
+3. Create a profile in the sidebar. BepInExPack is installed into it automatically.
+4. Thunderstore tab: search "morecompany", pick a version, and install. The plan dialog lists the changes.
+5. Mods tab: toggle and remove mods; "Open folder" shows `BepInEx/plugins/<Owner-Name>/`.
+6. Press "Play". Steam starts the game with BepInEx from the profile. "Vanilla" starts it without mods.
+
+Known limits:
+
+- Linux/Proton launching is not finished. It needs `WINEDLLOVERRIDES="winhttp=n,b" %command%` in the game's Steam launch options.

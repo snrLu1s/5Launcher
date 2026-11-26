@@ -1,0 +1,57 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./i18n";
+import "./index.css";
+import { Header } from "./components/Header";
+import { InstallDialog } from "./components/InstallDialog";
+import { JobBar } from "./components/JobBar";
+import { Sidebar } from "./components/Sidebar";
+import { Toast } from "./components/Toast";
+import { useBackgroundListingRefresh } from "./lib/listing";
+import { BrowseScreen } from "./screens/BrowseScreen";
+import { ModsScreen } from "./screens/ModsScreen";
+import { GroupScreen, LogsScreen } from "./screens/Placeholders";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { type Screen, useUi } from "./stores/ui";
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } },
+});
+
+const SCREENS: Record<Screen, () => React.JSX.Element> = {
+  mods: ModsScreen,
+  browse: BrowseScreen,
+  group: GroupScreen,
+  settings: SettingsScreen,
+  logs: LogsScreen,
+};
+
+function App() {
+  const { screen, scanlines } = useUi();
+  useBackgroundListingRefresh();
+  const Current = SCREENS[screen];
+
+  return (
+    <div className={`flex h-full ${scanlines ? "crt" : ""}`}>
+      <Sidebar />
+      <main className="flex min-w-0 flex-1 flex-col">
+        <Header />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <Current />
+        </div>
+        <JobBar />
+      </main>
+      <InstallDialog />
+      <Toast />
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  </StrictMode>,
+);
