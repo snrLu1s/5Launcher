@@ -82,6 +82,9 @@ struct ErrorPayload<'a> {
 
 impl Serialize for AppError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if !matches!(self, Self::Cancelled) {
+            tracing::warn!(code = self.code(), "{self}");
+        }
         ErrorPayload { code: self.code(), message: self.to_string() }.serialize(serializer)
     }
 }

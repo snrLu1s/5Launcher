@@ -70,7 +70,7 @@ fn load(state: &AppState, id: String, name: String, created_at: i64) -> Profile 
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_profiles(state: State<'_, AppState>) -> AppResult<Vec<Profile>> {
     let rows: Vec<(String, String, i64)> = state
         .db
@@ -92,7 +92,7 @@ fn get_profile(state: &AppState, id: &str) -> AppResult<Profile> {
 }
 
 /// Creates an empty profile; the caller installs BepInEx right after, which needs the network.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_profile(state: State<'_, AppState>, name: String) -> AppResult<Profile> {
     let id = insert_profile(&state.db, &clean_name(&name)?)?;
     let dir = state.paths.profile(&id);
@@ -101,7 +101,7 @@ pub fn create_profile(state: State<'_, AppState>, name: String) -> AppResult<Pro
     get_profile(&state, &id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_profile(state: State<'_, AppState>, id: String, name: String) -> AppResult<Profile> {
     require(&state.db, &id)?;
     let name = clean_name(&name)?;
@@ -172,7 +172,7 @@ pub fn target_from_lock(state: &AppState, lock: &Lock) -> AppResult<Vec<TargetMo
     Ok(target)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_profile(state: State<'_, AppState>, id: String) -> AppResult<()> {
     require(&state.db, &id)?;
     let _busy = state.busy.claim(&id)?;
@@ -200,7 +200,7 @@ pub struct ProfileMod {
     pub categories: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<ProfileMod>> {
     require(&state.db, &id)?;
     let lock = Lock::read(&state.paths.profile(&id))?;
@@ -227,7 +227,7 @@ pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<Pro
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profile_lock(state: State<'_, AppState>, id: String) -> AppResult<Lock> {
     require(&state.db, &id)?;
     Lock::read(&state.paths.profile(&id))

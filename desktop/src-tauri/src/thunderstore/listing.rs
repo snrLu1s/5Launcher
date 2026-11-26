@@ -84,23 +84,50 @@ pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job)
     Ok(RefreshResult { changed: true, packages: package_count(&db.conn())? })
 }
 
-/// Uses its own connection so the UI keeps reading the previous listing (WAL snapshot) until commit.
+/// Builds the new listing in side tables with one short transaction per chunk, then swaps them in.
+/// A single long write transaction would block every other write (installs, settings) for a minute.
 fn store_chunks(db_path: &Path, chunks: &[bytes::Bytes], job: &Job) -> AppResult<()> {
     let mut writer = Connection::open(db_path)?;
     writer.busy_timeout(std::time::Duration::from_secs(30))?;
-    let tx = writer.transaction()?;
-    tx.execute_batch("DELETE FROM packages; DELETE FROM packages_fts;")?;
+    create_staging_tables(&writer)?;
+
     let total = chunks.len() as u64;
     for (index, chunk) in chunks.iter().enumerate() {
         job.check()?;
         job.report("store", None, index as u64, total);
         let packages: Vec<RawPackage> = serde_json::from_slice(&gunzip(chunk)?)?;
-        insert_packages(&tx, &packages)?;
+        let tx = writer.transaction()?;
+        insert_packages(&tx, &packages, STAGING_SUFFIX)?;
+        tx.commit()?;
     }
     job.check()?;
+
+    let tx = writer.transaction()?;
+    tx.execute_batch(
+        "DROP TABLE packages;
+         ALTER TABLE packages_next RENAME TO packages;
+         DROP TABLE packages_fts;
+         ALTER TABLE packages_fts_next RENAME TO packages_fts;",
+    )?;
     tx.commit()?;
-    writer.execute_batch("PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    writer.execute_batch("PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(PASSIVE);")?;
     job.report("store", None, total, total);
+    Ok(())
+}
+
+const STAGING_SUFFIX: &str = "_next";
+
+/// Copies the live tables' definitions so the staging tables can never drift from the migrations.
+fn create_staging_tables(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch("DROP TABLE IF EXISTS packages_next; DROP TABLE IF EXISTS packages_fts_next;")?;
+    for table in ["packages", "packages_fts"] {
+        let sql: String =
+            conn.query_row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |row| row.get(0))?;
+        let (_, definition) = sql.split_once('(').ok_or_else(|| AppError::Other(format!("unexpected schema for {table}")))?;
+        let create = if table == "packages_fts" { "CREATE VIRTUAL TABLE" } else { "CREATE TABLE" };
+        let using = if table == "packages_fts" { " USING fts5" } else { "" };
+        conn.execute_batch(&format!("{create} {table}{STAGING_SUFFIX}{using}({definition}"))?;
+    }
     Ok(())
 }
 
@@ -126,14 +153,16 @@ fn gunzip(bytes: &[u8]) -> AppResult<Vec<u8>> {
     Ok(out)
 }
 
-fn insert_packages(conn: &Connection, packages: &[RawPackage]) -> AppResult<()> {
-    let mut insert_package = conn.prepare_cached(
-        "INSERT OR REPLACE INTO packages (full_name, owner, name, description, icon, package_url, categories,
+fn insert_packages(conn: &Connection, packages: &[RawPackage], suffix: &str) -> AppResult<()> {
+    let mut insert_package = conn.prepare_cached(&format!(
+        "INSERT OR REPLACE INTO packages{suffix} (full_name, owner, name, description, icon, package_url, categories,
             rating, downloads, date_updated, is_pinned, is_deprecated, is_nsfw, latest, versions)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-    )?;
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+    ))?;
     let mut insert_fts =
-        conn.prepare_cached("INSERT INTO packages_fts (full_name, name, owner, description) VALUES (?1, ?2, ?3, ?4)")?;
+        conn.prepare_cached(&format!(
+        "INSERT INTO packages_fts{suffix} (full_name, name, owner, description) VALUES (?1, ?2, ?3, ?4)"
+    ))?;
 
     for package in packages {
         let Some(latest) = package.versions.first() else { continue };
@@ -178,6 +207,19 @@ pub fn package_count(conn: &Connection) -> AppResult<u64> {
 
 pub fn last_updated(db: &Db) -> AppResult<Option<i64>> {
     Ok(db.setting(LISTING_UPDATED_KEY)?.and_then(|value| value.parse().ok()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListingStatus {
+    pub packages: u64,
+    pub updated_at: Option<i64>,
+}
+
+pub fn status(db: &Db) -> AppResult<ListingStatus> {
+    let packages = package_count(&db.conn())?;
+    let updated_at = last_updated(db)?;
+    Ok(ListingStatus { packages, updated_at })
 }
 
 #[derive(Clone, Copy, Deserialize, Default)]
@@ -410,6 +452,41 @@ mod tests {
         }
     }
 
+    fn gzip_chunk(packages: &[RawPackage]) -> bytes::Bytes {
+        let json: Vec<serde_json::Value> = packages
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "full_name": p.full_name, "owner": p.owner, "name": p.name, "package_url": "",
+                    "date_updated": p.date_updated, "rating_score": 1, "is_pinned": false, "is_deprecated": false,
+                    "has_nsfw_content": false, "categories": p.categories,
+                    "versions": [{ "version_number": "1.0.0", "description": "d", "icon": "", "dependencies": [],
+                        "download_url": "", "downloads": 1, "date_created": "2026-01-01", "file_size": 1 }]
+                })
+            })
+            .collect();
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), Compression::default());
+        std::io::Write::write_all(&mut encoder, &serde_json::to_vec(&json).unwrap()).unwrap();
+        encoder.finish().unwrap().into()
+    }
+
+    #[test]
+    fn refresh_replaces_listing_and_status_does_not_deadlock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launcher.db");
+        let db = Db::open(&path).unwrap();
+        let job = Job::detached();
+
+        store_chunks(&path, &[gzip_chunk(&[raw("A-Old", "x", &[], 1)])], &job).unwrap();
+        store_chunks(&path, &[gzip_chunk(&[raw("A-One", "x", &[], 1)]), gzip_chunk(&[raw("B-Two", "y", &[], 1)])], &job).unwrap();
+
+        let status = status(&db).unwrap();
+        assert_eq!(status.packages, 2);
+        assert!(summary(&db.conn(), "A-Old").unwrap().is_none());
+        let found = search(&db.conn(), &SearchQuery { text: "two".into(), ..Default::default() }).unwrap();
+        assert_eq!(found.items[0].full_name, "B-Two");
+    }
+
     #[test]
     fn stores_and_reads_back_all_versions() {
         let db = Db::in_memory().unwrap();
@@ -419,7 +496,7 @@ mod tests {
         let mut older = raw("A-Pack", "modpack", &[], 1).versions.remove(0);
         older.version_number = "0.9.0".into();
         package.versions.push(older);
-        insert_packages(&conn, &[package]).unwrap();
+        insert_packages(&conn, &[package], "").unwrap();
 
         let stored = versions(&conn, "A-Pack").unwrap();
         assert_eq!(stored.iter().map(|v| v.version.as_str()).collect::<Vec<_>>(), ["1.0.0", "0.9.0"]);
@@ -438,6 +515,7 @@ mod tests {
                 raw("anon-LateCompany", "Join late", &["Misc", "Server-side"], 50),
                 raw("anon-Suits", "Cosmetic suits", &["Suits"], 500),
             ],
+            "",
         )
         .unwrap();
 

@@ -6,21 +6,11 @@ use tauri::State;
 
 use crate::error::AppResult;
 use crate::AppState;
-use listing::{PackageSummary, RefreshResult, SearchPage, SearchQuery, VersionInfo};
+use listing::{ListingStatus, PackageSummary, RefreshResult, SearchPage, SearchQuery, VersionInfo};
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ListingStatus {
-    pub packages: u64,
-    pub updated_at: Option<i64>,
-}
-
-#[tauri::command]
+#[tauri::command(async)]
 pub fn listing_status(state: State<'_, AppState>) -> AppResult<ListingStatus> {
-    Ok(ListingStatus {
-        packages: listing::package_count(&state.db.conn())?,
-        updated_at: listing::last_updated(&state.db)?,
-    })
+    listing::status(&state.db)
 }
 
 #[tauri::command]
@@ -33,12 +23,12 @@ pub async fn refresh_listing(
     listing::refresh(&state.http, &state.paths.database(), &state.db, &guard.job).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_packages(state: State<'_, AppState>, query: SearchQuery) -> AppResult<SearchPage> {
     listing::search(&state.db.conn(), &query)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn package_categories(state: State<'_, AppState>) -> AppResult<Vec<String>> {
     listing::categories(&state.db.conn())
 }
@@ -50,7 +40,7 @@ pub struct PackageDetails {
     pub versions: Vec<VersionInfo>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn package_details(state: State<'_, AppState>, full_name: String) -> AppResult<PackageDetails> {
     let conn = state.db.conn();
     let summary =

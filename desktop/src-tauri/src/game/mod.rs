@@ -33,7 +33,7 @@ fn game_dir(state: &AppState) -> AppResult<Option<PathBuf>> {
     Ok(steam::find_steam().and_then(|steam| steam::find_game(&steam)))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn game_info(state: State<'_, AppState>) -> AppResult<GameInfo> {
     let game = game_dir(&state)?;
     Ok(GameInfo {
@@ -44,7 +44,7 @@ pub fn game_info(state: State<'_, AppState>) -> AppResult<GameInfo> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_game_dir(state: State<'_, AppState>, path: String) -> AppResult<GameInfo> {
     if !steam::is_game_dir(&PathBuf::from(&path)) {
         return Err(AppError::GameNotFound);
@@ -53,20 +53,20 @@ pub fn set_game_dir(state: State<'_, AppState>, path: String) -> AppResult<GameI
     game_info(state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_active_profile(state: State<'_, AppState>, id: String) -> AppResult<()> {
     crate::profiles::require(&state.db, &id)?;
     state.db.set_setting(ACTIVE_PROFILE_KEY, &id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_doorstop(state: State<'_, AppState>) -> AppResult<()> {
     let game = game_dir(&state)?.ok_or(AppError::GameNotFound)?;
     doorstop::uninstall(&game)
 }
 
 /// `profile_id = None` starts the game without mods.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn launch_game(state: State<'_, AppState>, profile_id: Option<String>) -> AppResult<()> {
     let steam_dir = steam::find_steam().ok_or(AppError::SteamNotFound)?;
     let game = game_dir(&state)?.ok_or(AppError::GameNotFound)?;

@@ -83,7 +83,7 @@ pub fn run() {
         .setup(|app| {
             let log_dir = app.path().app_data_dir()?.join("logs");
             std::fs::create_dir_all(&log_dir)?;
-            app.manage(logs::init(&log_dir));
+            logs::init(&log_dir);
             app.manage(build_state(app)?);
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "started");
             Ok(())

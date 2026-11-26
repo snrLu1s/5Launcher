@@ -122,7 +122,7 @@ fn current_lock(state: &AppState, profile_id: &str) -> AppResult<Lock> {
     Lock::read(&state.paths.profile(profile_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preview_install(state: State<'_, AppState>, profile_id: String, requests: Vec<Request>) -> AppResult<InstallPlan> {
     let current = current_lock(&state, &profile_id)?;
     Ok(plan(&state, &current, &requests)?.plan)
@@ -170,7 +170,7 @@ pub async fn set_mod_enabled(state: State<'_, AppState>, profile_id: String, id:
     apply_blocking(&state, &profile_id, Some(current), Lock::from_mods(mods)).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_job(state: State<'_, AppState>, job_id: String) -> bool {
     state.jobs.cancel(&job_id)
 }

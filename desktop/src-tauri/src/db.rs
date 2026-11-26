@@ -1,5 +1,8 @@
 use std::path::Path;
+use std::ops::Deref;
 use std::sync::{Mutex, MutexGuard};
+use std::thread::{self, ThreadId};
+use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension};
 
@@ -50,7 +53,31 @@ CREATE TABLE archives (
 CREATE UNIQUE INDEX archives_by_version ON archives(full_name, version);
 "#];
 
-pub struct Db(Mutex<Connection>);
+pub struct Db {
+    conn: Mutex<Connection>,
+    holder: Mutex<Option<ThreadId>>,
+}
+
+/// Holding this while calling anything else that opens the database on the same thread would deadlock,
+/// so `Db::conn` panics on re-entry instead of hanging the app.
+pub struct ConnGuard<'a> {
+    conn: MutexGuard<'a, Connection>,
+    holder: &'a Mutex<Option<ThreadId>>,
+}
+
+impl Deref for ConnGuard<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+impl Drop for ConnGuard<'_> {
+    fn drop(&mut self) {
+        *self.holder.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+}
 
 impl Db {
     pub fn open(path: &Path) -> AppResult<Self> {
@@ -68,12 +95,20 @@ impl Db {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
+        // The listing refresh writes on its own connection; short waits for it beat "database is locked".
+        conn.busy_timeout(Duration::from_secs(15))?;
         migrate(&mut conn)?;
-        Ok(Self(Mutex::new(conn)))
+        Ok(Self { conn: Mutex::new(conn), holder: Mutex::new(None) })
     }
 
-    pub fn conn(&self) -> MutexGuard<'_, Connection> {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    pub fn conn(&self) -> ConnGuard<'_> {
+        let current = thread::current().id();
+        if *self.holder.lock().unwrap_or_else(|p| p.into_inner()) == Some(current) {
+            panic!("database connection re-entered on the same thread");
+        }
+        let conn = self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *self.holder.lock().unwrap_or_else(|p| p.into_inner()) = Some(current);
+        ConnGuard { conn, holder: &self.holder }
     }
 
     pub fn setting(&self, key: &str) -> AppResult<Option<String>> {
@@ -111,4 +146,30 @@ fn migrate(conn: &mut Connection) -> AppResult<()> {
 
 pub fn now_unix() -> i64 {
     chrono::Utc::now().timestamp()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "re-entered")]
+    fn reentering_the_connection_panics_instead_of_deadlocking() {
+        let db = Db::in_memory().unwrap();
+        let _held = db.conn();
+        let _ = db.setting("anything");
+    }
+
+    #[test]
+    fn sequential_use_from_several_threads_works() {
+        let db = std::sync::Arc::new(Db::in_memory().unwrap());
+        let handles: Vec<_> = (0..4)
+            .map(|i| {
+                let db = db.clone();
+                thread::spawn(move || db.set_setting(&format!("k{i}"), "v").unwrap())
+            })
+            .collect();
+        handles.into_iter().for_each(|h| h.join().unwrap());
+        assert_eq!(db.setting("k3").unwrap().as_deref(), Some("v"));
+    }
 }
