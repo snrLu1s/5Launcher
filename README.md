@@ -234,8 +234,9 @@ Checked live against the deployed server. The launcher was one player; a script 
 ### Releasing
 
 1. Bump the version in `desktop/package.json`, `desktop/src-tauri/Cargo.toml` and `desktop/src-tauri/tauri.conf.json`.
-2. Commit, then `git tag vX.Y.Z` and `git push --tags`.
-3. `.github/workflows/release.yml` builds the NSIS `.exe` and the `.msi`, signs the update files, and uploads everything with `latest.json` to a **draft** release. The draft becomes visible to the launcher once it is published.
+2. Write what changed in `docs/release-notes.md` (it becomes the release text and the notes in the update dialog).
+3. Commit, then `git tag vX.Y.Z` and `git push --tags`.
+4. `.github/workflows/release.yml` builds the NSIS `.exe` and the `.msi`, signs the update files, and uploads everything with `latest.json` to a **draft** release. The draft becomes visible to the launcher once it is published.
 
 The updater signing key is `%USERPROFILE%\.tauri\5launcher.key`, and its password is in `5launcher.key.password` next to it. Both are also stored as the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and neither is in the repository. **Back the key up**: without it, installed launchers can never receive another update. Only the public key is in `tauri.conf.json`.
 
@@ -246,3 +247,9 @@ Checked live:
 - Launched `pip`: the button switched to "In game" 2 s later. After the game was closed, the launcher logged the exit and the button came back.
 - Discord: the launcher connected and Discord accepted the activity with no error reply (the reply is now read and logged).
 - Settings show 9 cached packages and 0 unused. Cleaning is covered by a unit test (`cache::tests`), so the real cache was not touched.
+- Updater, end to end. Built `0.0.9` locally with the same key, installed it with its NSIS installer, and started it:
+  - 5 s after start it offered "Version 0.1.0 is available" from the published release;
+  - "Update and restart" downloaded the signed `setup.exe`, ran it in passive mode, and restarted into `0.1.0`;
+  - "Check for updates" then said the launcher is up to date.
+
+  Note for testing from inside the Claude desktop app: it is an MSIX package, so programs started from its shell see a virtualized `%LOCALAPPDATA%`. An installer started that way lands in the package's `LocalCache`, where the updater cannot find its own path (os error 3). Install through Explorer to test it for real.

@@ -28,6 +28,17 @@ jobs:
         run: |
           version=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, app $version"; exit 1; }
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<EOF"
+            cat docs/release-notes.md
+            echo
+            echo "Как установить и вступить в группу: https://github.com/snrLu1s/5Launcher/blob/main/docs/FRIENDS.md"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -37,7 +48,7 @@ jobs:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
           releaseName: 5Launcher ${{ github.ref_name }}
-          releaseBody: See the release notes below.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
