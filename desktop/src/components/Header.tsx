@@ -1,42 +1,45 @@
 import { useTranslation } from "react-i18next";
-import { api } from "../api";
-import { errorText } from "../lib/errors";
+import { profileActions } from "../lib/actions";
 import { type Screen, useUi } from "../stores/ui";
+import { useProfiles } from "./Sidebar";
 import { Button } from "./ui";
 
 const TABS: Screen[] = ["mods", "browse", "group", "settings", "logs"];
 
 export function Header() {
   const { t } = useTranslation();
-  const { screen, setScreen, profileId, showToast } = useUi();
-
-  const launch = async (withMods: boolean) => {
-    try {
-      await api.launchGame(withMods ? profileId : null);
-      showToast(t("play.started"));
-    } catch (error) {
-      showToast(errorText(error));
-    }
-  };
+  const { screen, setScreen, profileId } = useUi();
+  const profile = useProfiles().data?.find((p) => p.id === profileId);
 
   return (
-    <header className="flex items-center border-b border-line bg-panel">
+    <header className="flex items-stretch border-b border-line bg-panel/90">
       <nav className="flex flex-1">
         {TABS.map((tab) => (
           <button
             key={tab}
             onClick={() => setScreen(tab)}
-            className={`border-b-2 px-5 py-3 text-xs uppercase tracking-[0.25em] transition-colors ${
-              screen === tab ? "border-signal text-signal glow" : "border-transparent text-ink-dim hover:text-ink"
+            className={`relative px-5 py-3.5 text-xs font-bold uppercase tracking-[0.22em] transition-colors duration-150 ${
+              screen === tab ? "text-signal glow" : "text-ink-dim hover:bg-panel-hover hover:text-ink"
             }`}
           >
             {t(`nav.${tab}`)}
+            <span
+              className={`absolute inset-x-3 bottom-0 h-0.5 bg-signal shadow-[0_0_10px_rgb(255_138_0/0.8)] transition-transform duration-200 ${
+                screen === tab ? "scale-x-100" : "scale-x-0"
+              }`}
+            />
           </button>
         ))}
       </nav>
-      <div className="flex gap-2 px-4">
-        <Button onClick={() => launch(false)}>{t("play.vanilla")}</Button>
-        <Button variant="primary" className="px-6 font-bold" disabled={!profileId} onClick={() => launch(true)}>
+      <div className="flex items-center gap-2 px-4">
+        <Button onClick={() => profileActions.launch(null)}>{t("play.vanilla")}</Button>
+        <Button
+          variant="primary"
+          className="min-w-36 px-6 py-2 text-sm"
+          disabled={!profileId}
+          title={profile ? t("play.withProfile", { name: profile.name }) : undefined}
+          onClick={() => profileActions.launch(profileId)}
+        >
           {`▶ ${t("play.play")}`}
         </Button>
       </div>

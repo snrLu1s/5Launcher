@@ -1,4 +1,5 @@
 pub mod listing;
+pub mod profile_code;
 pub mod version;
 
 use serde::{Deserialize, Serialize};
@@ -89,4 +90,18 @@ pub async fn package_document(
     document: PackageDocument,
 ) -> AppResult<Option<String>> {
     fetch_document(&state.http, &owner, &name, &version, document).await
+}
+
+/// Uploads the profile as an r2modman-compatible code; anyone can import it in r2modman or Gale.
+#[tauri::command]
+pub async fn export_profile_code(state: State<'_, AppState>, profile_id: String) -> AppResult<String> {
+    let name = crate::profiles::require(&state.db, &profile_id)?;
+    let profile_dir = state.paths.profile(&profile_id);
+    let zip = tokio::task::spawn_blocking(move || {
+        let lock = crate::profiles::lock::Lock::read(&profile_dir)?;
+        profile_code::build_export_zip(&profile_dir, &name, &lock)
+    })
+    .await
+    .map_err(|err| crate::error::AppError::Other(err.to_string()))??;
+    profile_code::upload(&state.http, zip).await
 }

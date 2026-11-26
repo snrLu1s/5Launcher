@@ -5,14 +5,50 @@ import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import type { PackageSummary, SortOrder } from "../api/types";
+import { contextMenuHandler, type MenuItem } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
-import { Button, Empty, ModIcon } from "../components/ui";
+import { useProfiles } from "../components/Sidebar";
+import { Button, EmptyState, ModIcon, RowSkeletons, Skeleton, Tag } from "../components/ui";
+import { copyText, modActions } from "../lib/actions";
 import { formatBytes, formatCount, formatDate, formatDateTime } from "../lib/format";
 import { useListingRefresh } from "../lib/listing";
 import { useUi } from "../stores/ui";
 
 const PAGE_SIZE = 50;
 const SORTS: SortOrder[] = ["popular", "updated", "rating"];
+
+function usePackageMenu() {
+  const { t } = useTranslation();
+  const profiles = useProfiles().data ?? [];
+  const { profileId, showToast } = useUi();
+  const current = profiles.find((profile) => profile.id === profileId);
+
+  return (item: PackageSummary): MenuItem[] => [
+    {
+      label: current ? t("browse.installInto", { name: current.name }) : t("browse.install"),
+      icon: "↓",
+      disabled: !current,
+      onSelect: () => current && requestInstall(current.id, [{ id: item.fullName }]),
+    },
+    {
+      label: t("browse.installIntoProfile"),
+      icon: "⇢",
+      disabled: profiles.length === 0,
+      children: profiles.map((profile) => ({
+        label: profile.name,
+        icon: profile.id === profileId ? "▸" : "",
+        onSelect: () => requestInstall(profile.id, [{ id: item.fullName }]),
+      })),
+    },
+    { separator: true },
+    { label: t("browse.openOnSite"), icon: "↗", onSelect: () => modActions.openOnSite(item.packageUrl) },
+    {
+      label: t("browse.copyId"),
+      icon: "⧉",
+      onSelect: () => copyText(item.fullName).catch(() => showToast(item.fullName)),
+    },
+  ];
+}
 
 export function BrowseScreen() {
   const { t } = useTranslation();
@@ -25,12 +61,12 @@ export function BrowseScreen() {
   const status = useQuery({ queryKey: ["listingStatus"], queryFn: api.listingStatus });
   const categories = useQuery({ queryKey: ["categories"], queryFn: api.packageCategories });
   const refresh = useListingRefresh();
+  const packageMenu = usePackageMenu();
 
   const filters = { text: deferredText, categories: category ? [category] : [], sort, includeDeprecated };
   const results = useInfiniteQuery({
     queryKey: ["search", filters, status.data?.updatedAt],
-    queryFn: ({ pageParam }) =>
-      api.searchPackages({ ...filters, includeNsfw: false, offset: pageParam, limit: PAGE_SIZE }),
+    queryFn: ({ pageParam }) => api.searchPackages({ ...filters, includeNsfw: false, offset: pageParam, limit: PAGE_SIZE }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
@@ -39,27 +75,31 @@ export function BrowseScreen() {
     placeholderData: keepPreviousData,
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
+  const listingEmpty = status.data?.packages === 0;
 
   return (
-    <div className="flex h-full">
-      <section className="flex w-[46%] min-w-[380px] flex-col border-r border-line">
-        <div className="space-y-2 border-b border-line p-3">
-          <input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={t("browse.search")}
-            className="w-full border border-line bg-void px-3 py-2 outline-none focus:border-signal"
-          />
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+    <div className="flex h-full animate-enter">
+      <section className="flex w-[46%] min-w-[400px] flex-col border-r border-line">
+        <div className="space-y-3 border-b border-line bg-panel/50 p-4">
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-signal">{">"}</span>
+            <input
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder={t("browse.search")}
+              className="w-full border border-line-bright bg-void py-2 pl-8 pr-3 text-ink outline-none transition-all placeholder:text-ink-faint focus:border-signal focus:shadow-[0_0_14px_rgb(255_138_0/0.2)]"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             {SORTS.map((option) => (
-              <Button key={option} variant={sort === option ? "primary" : "ghost"} onClick={() => setSort(option)}>
+              <Button key={option} size="sm" variant={sort === option ? "outline" : "ghost"} onClick={() => setSort(option)}>
                 {t(`browse.sort.${option}`)}
               </Button>
             ))}
             <select
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="border border-line bg-void px-2 py-1 text-xs uppercase tracking-widest text-ink-dim outline-none"
+              className="border border-line-bright bg-void px-2 py-1 text-[11px] uppercase tracking-widest text-ink-dim outline-none transition-colors hover:border-ink-dim focus:border-signal"
             >
               <option value="">{t("browse.allCategories")}</option>
               {categories.data?.map((name) => (
@@ -68,7 +108,7 @@ export function BrowseScreen() {
                 </option>
               ))}
             </select>
-            <label className="flex items-center gap-1 text-ink-dim">
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-dim hover:text-ink">
               <input
                 type="checkbox"
                 checked={includeDeprecated}
@@ -78,23 +118,45 @@ export function BrowseScreen() {
               {t("browse.showDeprecated")}
             </label>
           </div>
-          <div className="flex items-center justify-between text-xs text-ink-dim">
+          <div className="flex items-center justify-between gap-3 text-xs text-ink-dim">
             <span>
               {t("browse.status", {
                 count: status.data?.packages ?? 0,
                 when: status.data?.updatedAt ? formatDateTime(status.data.updatedAt) : t("browse.never"),
               })}
             </span>
-            <Button onClick={refresh.start} disabled={refresh.running}>
-              {t("browse.refresh")}
+            <Button size="sm" onClick={refresh.start} disabled={refresh.running}>
+              ↻ {t("browse.refresh")}
             </Button>
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto">
-          {status.data?.packages === 0 && <Empty>{t("browse.emptyListing")}</Empty>}
-          {status.data?.packages !== 0 && results.isSuccess && items.length === 0 && <Empty>{t("browse.noResults")}</Empty>}
+        <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
+          {(status.isPending || (results.isPending && !listingEmpty)) && <RowSkeletons count={8} />}
+          {listingEmpty && (
+            <EmptyState
+              icon="[ ··· ]"
+              title={t("browse.emptyListing")}
+              hint={refresh.running ? t("browse.loadingHint") : undefined}
+              action={
+                !refresh.running && (
+                  <Button variant="primary" onClick={refresh.start}>
+                    {t("browse.refresh")}
+                  </Button>
+                )
+              }
+            />
+          )}
+          {!listingEmpty && results.isSuccess && items.length === 0 && (
+            <EmptyState icon="[ ∅ ]" title={t("browse.noResults")} hint={t("browse.noResultsHint")} />
+          )}
           {items.map((item) => (
-            <PackageRow key={item.fullName} item={item} active={item.fullName === selected} onSelect={setSelected} />
+            <PackageRow
+              key={item.fullName}
+              item={item}
+              active={item.fullName === selected}
+              onSelect={setSelected}
+              onContextMenu={contextMenuHandler(() => packageMenu(item))}
+            />
           ))}
           {results.hasNextPage && (
             <div className="p-3 text-center">
@@ -106,30 +168,49 @@ export function BrowseScreen() {
         </div>
       </section>
       <section className="flex-1 overflow-y-auto">
-        {selected ? <PackagePanel fullName={selected} /> : <Empty>{t("browse.pickPackage")}</Empty>}
+        {selected ? (
+          <PackagePanel key={selected} fullName={selected} />
+        ) : (
+          <EmptyState icon={"<──"} title={t("browse.pickPackage")} hint={t("browse.pickPackageHint")} />
+        )}
       </section>
     </div>
   );
 }
 
-function PackageRow({ item, active, onSelect }: { item: PackageSummary; active: boolean; onSelect: (name: string) => void }) {
+function PackageRow({
+  item,
+  active,
+  onSelect,
+  onContextMenu,
+}: {
+  item: PackageSummary;
+  active: boolean;
+  onSelect: (name: string) => void;
+  onContextMenu: (event: React.MouseEvent) => void;
+}) {
   return (
     <button
       onClick={() => onSelect(item.fullName)}
-      className={`flex w-full gap-3 border-b border-line/60 px-3 py-2 text-left ${active ? "bg-panel-raised" : "hover:bg-panel"}`}
+      onContextMenu={onContextMenu}
+      className={`flex w-full gap-3 border px-3 py-2.5 text-left transition-all duration-150 ${
+        active
+          ? "border-signal/70 bg-signal/12 shadow-[inset_0_0_20px_rgb(255_138_0/0.08)]"
+          : "border-transparent hover:border-line-bright hover:bg-panel-hover"
+      }`}
     >
-      <ModIcon src={item.icon} size={44} />
+      <ModIcon src={item.icon} size={48} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className={`truncate ${active ? "text-signal glow" : "text-ink"}`}>{item.name}</span>
-          <span className="truncate text-xs text-ink-dim">{item.owner}</span>
+          <span className={`truncate font-bold ${active ? "text-signal glow" : "text-ink"}`}>{item.name}</span>
+          <span className="truncate text-xs text-ink-faint">{item.owner}</span>
         </div>
         <div className="truncate text-xs text-ink-dim">{item.description}</div>
-        <div className="mt-0.5 flex gap-3 text-[11px] text-phosphor-dim">
+        <div className="mt-1 flex gap-3 text-[11px] text-phosphor-dim">
           <span>↓ {formatCount(item.downloads)}</span>
           <span>★ {item.rating}</span>
           <span>{formatDate(item.dateUpdated)}</span>
-          {item.isDeprecated && <span className="text-alarm">deprecated</span>}
+          {item.isDeprecated && <Tag tone="alarm">deprecated</Tag>}
         </div>
       </div>
     </button>
@@ -159,7 +240,20 @@ function PackagePanel({ fullName }: { fullName: string }) {
   });
 
   if (!summary || !chosen) {
-    return null;
+    return (
+      <div className="space-y-4 p-6">
+        <div className="flex gap-4">
+          <Skeleton className="h-24 w-24" />
+          <div className="flex-1 space-y-3 py-2">
+            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>
+        </div>
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
   }
   const installed = installedMods.data?.find((mod) => mod.id === fullName);
   const install = () => {
@@ -172,21 +266,23 @@ function PackagePanel({ fullName }: { fullName: string }) {
   };
 
   return (
-    <div className="p-6">
-      <div className="flex gap-4">
-        <ModIcon src={summary.icon} size={88} />
+    <div className="animate-enter p-6">
+      <div className="flex gap-5">
+        <ModIcon src={summary.icon} size={96} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl text-signal glow">{summary.name}</h1>
-          <div className="text-xs text-ink-dim">{summary.owner} · {summary.categories.join(", ")}</div>
-          <p className="mt-2 text-sm">{summary.description}</p>
+          <h1 className="truncate text-2xl font-bold text-signal glow">{summary.name}</h1>
+          <div className="mt-0.5 text-xs text-ink-dim">
+            {summary.owner} · {summary.categories.join(", ")}
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-ink">{summary.description}</p>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-5 flex flex-wrap items-center gap-2">
         <select
           value={chosen.version}
           onChange={(event) => setVersion(event.target.value)}
-          className="border border-line bg-void px-2 py-1 text-sm outline-none"
+          className="border border-line-bright bg-void px-2 py-1.5 text-sm text-ink outline-none focus:border-signal"
         >
           {details.data?.versions.map((v) => (
             <option key={v.version} value={v.version}>
@@ -196,35 +292,35 @@ function PackagePanel({ fullName }: { fullName: string }) {
         </select>
         <Button variant="primary" onClick={install} disabled={installed?.version === chosen.version}>
           {installed?.version === chosen.version
-            ? t("browse.installed", { version: installed.version })
-            : t("browse.installVersion", { version: chosen.version })}
+            ? `✓ ${t("browse.installed", { version: installed.version })}`
+            : `↓ ${t("browse.installVersion", { version: chosen.version })}`}
         </Button>
-        <Button onClick={() => openUrl(summary.packageUrl)}>{t("browse.openOnSite")}</Button>
+        <Button onClick={() => openUrl(summary.packageUrl)}>↗ {t("browse.openOnSite")}</Button>
         <span className="text-xs text-ink-dim">
           {formatBytes(chosen.fileSize)} · {formatCount(chosen.downloads)} {t("browse.downloads")}
         </span>
       </div>
 
-      <div className="mt-5">
-        <div className="mb-1 text-xs uppercase tracking-widest text-ink-dim">{t("browse.dependencies")}</div>
+      <div className="mt-6 border border-line bg-panel/60 p-4">
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-ink-dim">{t("browse.dependencies")}</div>
         {chosen.dependencies.length === 0 ? (
-          <div className="text-xs text-ink-dim">{t("browse.noDependencies")}</div>
+          <div className="text-xs text-ink-faint">{t("browse.noDependencies")}</div>
         ) : (
-          <ul className="text-xs text-phosphor-dim">
+          <ul className="space-y-0.5 text-xs text-phosphor">
             {chosen.dependencies.map((dependency) => (
-              <li key={dependency}>• {dependency}</li>
+              <li key={dependency}>› {dependency}</li>
             ))}
           </ul>
         )}
       </div>
 
-      <div className="mt-6 flex gap-2 border-b border-line">
+      <div className="mt-6 flex gap-1 border-b border-line">
         {(["readme", "changelog"] as const).map((name) => (
           <button
             key={name}
             onClick={() => setTab(name)}
-            className={`-mb-px border-b-2 px-3 py-2 text-xs uppercase tracking-widest ${
-              tab === name ? "border-signal text-signal" : "border-transparent text-ink-dim"
+            className={`-mb-px border-b-2 px-4 py-2 text-xs font-bold uppercase tracking-widest transition-colors ${
+              tab === name ? "border-signal text-signal glow" : "border-transparent text-ink-dim hover:text-ink"
             }`}
           >
             {t(`browse.${name}`)}
@@ -238,10 +334,17 @@ function PackagePanel({ fullName }: { fullName: string }) {
 
 function Document({ html, loading, emptyText }: { html: string | null | undefined; loading: boolean; emptyText: string }) {
   if (loading) {
-    return <p className="py-4 text-ink-dim">…</p>;
+    return (
+      <div className="space-y-2 py-4">
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-5/6" />
+        <Skeleton className="h-3 w-4/6" />
+      </div>
+    );
   }
   if (!html) {
-    return <p className="py-4 text-ink-dim">{emptyText}</p>;
+    return <p className="py-6 text-sm text-ink-dim">{emptyText}</p>;
   }
   const clean = DOMPurify.sanitize(html, { FORBID_TAGS: ["style", "form", "iframe"] });
   return (

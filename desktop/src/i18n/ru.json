@@ -1,5 +1,11 @@
 {
-  "nav": { "mods": "Моды", "browse": "Thunderstore", "group": "Группа", "settings": "Настройки", "logs": "Логи" },
+  "nav": {
+    "mods": "Моды",
+    "browse": "Thunderstore",
+    "group": "Группа",
+    "settings": "Настройки",
+    "logs": "Логи"
+  },
   "profiles": {
     "title": "Профили",
     "new": "Новый профиль",
@@ -16,12 +22,20 @@
     "mods_many": "{{count}} модов",
     "mods_other": "{{count}} мода",
     "empty": "Профилей пока нет. Создайте первый.",
-    "installingLoader": "Устанавливаю BepInEx…"
+    "installingLoader": "Устанавливаю BepInEx…",
+    "exportCode": "Экспорт кода r2modman",
+    "exporting": "Загружаю профиль на Thunderstore…",
+    "deleteTitle": "Удалить профиль"
   },
-  "play": { "play": "Играть", "vanilla": "Без модов", "started": "Steam запускает игру…" },
+  "play": {
+    "play": "Играть",
+    "vanilla": "Без модов",
+    "started": "Steam запускает игру…",
+    "withProfile": "Запустить с профилем «{{name}}»"
+  },
   "mods": {
     "noProfile": "Выберите или создайте профиль слева.",
-    "empty": "В профиле только BepInEx. Найдите моды во вкладке Thunderstore.",
+    "empty": "В профиле пока нет модов",
     "enabled": "Вкл",
     "disabled": "Выкл",
     "remove": "Удалить",
@@ -29,11 +43,29 @@
     "deprecated": "устарел",
     "updateAvailable": "есть {{version}}",
     "openFolder": "Открыть папку",
-    "lockHash": "Хеш сборки"
+    "lockHash": "Хеш сборки",
+    "noProfileHint": "Профиль — это отдельная сборка модов со своим BepInEx. Создайте его внизу слева.",
+    "emptyHint": "BepInEx уже установлен. Найдите моды во вкладке Thunderstore или по правому клику на моде.",
+    "findMods": "Найти моды",
+    "update": "Обновить",
+    "updateTo": "Обновить до {{version}}",
+    "chooseVersion": "Выбрать версию",
+    "enable": "Включить",
+    "disable": "Выключить",
+    "openModFolder": "Открыть папку мода",
+    "openConfig": "Открыть конфиг",
+    "noFolder": "Папка мода не найдена.",
+    "noConfig": "Конфиг этого мода не найден — открываю папку конфигов. Он появится после первого запуска игры.",
+    "removeTitle": "Удалить мод",
+    "confirmRemove": "Удалить «{{name}}» из профиля? Конфиги останутся на месте."
   },
   "browse": {
     "search": "Поиск модов…",
-    "sort": { "popular": "Популярные", "updated": "Обновлённые", "rating": "Рейтинг" },
+    "sort": {
+      "popular": "Популярные",
+      "updated": "Обновлённые",
+      "rating": "Рейтинг"
+    },
     "allCategories": "Все категории",
     "showDeprecated": "Устаревшие",
     "refresh": "Обновить список",
@@ -54,7 +86,13 @@
     "downloads": "загрузок",
     "openOnSite": "Открыть на Thunderstore",
     "selectProfileFirst": "Сначала выберите профиль.",
-    "pickPackage": "Выберите мод в списке."
+    "pickPackage": "Выберите мод в списке.",
+    "installInto": "Установить в «{{name}}»",
+    "installIntoProfile": "Установить в профиль…",
+    "copyId": "Скопировать ID",
+    "loadingHint": "Скачиваю список модов с Thunderstore, это займёт около минуты.",
+    "noResultsHint": "Попробуйте другой запрос или сбросьте категорию.",
+    "pickPackageHint": "Правый клик по моду — быстрые действия."
   },
   "plan": {
     "title": "Что изменится",
@@ -84,8 +122,15 @@
       "apply": "Применяю изменения"
     }
   },
-  "group": { "soon": "Синхронизация с друзьями появится в фазе 3." },
-  "logs": { "soon": "Анализатор крашей появится в фазе 4.", "launcherLogs": "Логи лаунчера", "open": "Открыть папку" },
+  "group": {
+    "soon": "Синхронизация с друзьями появится в фазе 3.",
+    "soonHint": "Общая сборка, синхронизация конфигов и голосование за моды."
+  },
+  "logs": {
+    "soon": "Анализатор крашей появится в фазе 4.",
+    "launcherLogs": "Логи лаунчера",
+    "open": "Открыть папку"
+  },
   "settings": {
     "game": "Папка игры",
     "notFound": "Lethal Company не найдена автоматически.",
@@ -117,5 +162,16 @@
     "network": "Нет связи с Thunderstore. Проверьте интернет.",
     "io": "Ошибка диска: {{message}}",
     "unknown": "Что-то пошло не так: {{message}}"
+  },
+  "common": {
+    "cancel": "Отмена",
+    "close": "Закрыть",
+    "copied": "Скопировано: {{text}}"
+  },
+  "dialogs": {
+    "codeTitle": "Код профиля «{{name}}»",
+    "codeHint": "Код можно импортировать в r2modman, Gale или 5Launcher. Действует ограниченное время.",
+    "copy": "Скопировать",
+    "copied": "Скопировано ✓"
   }
 }

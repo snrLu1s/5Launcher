@@ -68,3 +68,42 @@ How to check:
 Known limits:
 
 - Linux/Proton launching is not finished. It needs `WINEDLLOVERRIDES="winhttp=n,b" %command%` in the game's Steam launch options.
+
+### Phase 1 follow-up: freeze fix, design pass, context menus
+
+Fixed:
+
+- **The launcher froze when the Thunderstore tab was opened.** `listing_status` held the database lock in one field of a struct literal and took it again in the next field, which deadlocked the main thread. Fixes:
+  - Commands that touch the database or disk now run on Tauri's thread pool instead of the UI thread.
+  - `Db::conn()` panics with a clear message on same-thread re-entry instead of hanging; covered by a test.
+  - The listing refresh builds into `packages_next` / `packages_fts_next` with one short transaction per chunk, then swaps the tables in. Installing a mod while the list is refreshing no longer waits on a minute-long write lock.
+  - Logs are written synchronously and panics are logged, so a hang or crash leaves its cause in `logs/launcher.*.log`. Every error shown in the UI is logged too.
+
+Design:
+
+- Brighter, higher-contrast terminal theme: saturated orange with a stronger glow, lighter text, and a dark green background instead of flat black.
+- Scanlines are fainter.
+- One style for buttons (primary / outline / phosphor / ghost / danger) and cards.
+- Hover and screen transitions.
+- Skeletons while lists load.
+- Empty states with a hint and an action.
+
+Context menus (right-click; arrow keys, Enter, → / ← for submenus, Esc or a click outside to close):
+
+| Where | Items |
+|---|---|
+| Profile in the sidebar | Play, Rename, Clone, Open folder, Export r2modman code, Delete |
+| Mod in a profile | Enable/Disable, Update, Choose version ▸, Open on Thunderstore, Open mod folder, Open config, Remove |
+| Mod in the Thunderstore browser | Install into current profile, Install into profile ▸, Open on Thunderstore, Copy ID |
+
+Destructive items are red and ask for confirmation in a launcher-styled dialog, with focus on Cancel.
+
+"Export r2modman code" builds the same zip r2modman does (`export.r2x` plus `config/`). It uploads `#r2modman\n` + base64 to `POST /api/experimental/legacyprofile/create/` and shows the returned code. "Open config" matches `BepInEx/config/*.cfg` by mod name, because configs are named by plugin GUID.
+
+How to check:
+
+1. Open the Thunderstore tab while "Refresh list" is running. The UI stays responsive.
+2. Install a mod during the refresh.
+3. Right-click a profile, a mod in the profile, and a mod in the browser. Walk each menu with the keyboard.
+4. Delete a mod or profile from the menu and cancel with Esc.
+5. Create an empty profile to see the empty state.

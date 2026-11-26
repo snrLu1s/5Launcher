@@ -31,6 +31,12 @@ export interface ProfileMod {
   latest: string | null;
   isDeprecated: boolean;
   categories: string[];
+  packageUrl: string | null;
+}
+
+export interface ModPaths {
+  folder: string | null;
+  configs: string[];
 }
 
 export interface LockedMod {

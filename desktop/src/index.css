@@ -2,17 +2,46 @@
 
 @theme {
   --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "DejaVu Sans Mono", ui-monospace, monospace;
-  --color-void: #070906;
-  --color-panel: #0e120c;
-  --color-panel-raised: #151b12;
-  --color-line: #263021;
-  --color-ink: #d6e4c8;
-  --color-ink-dim: #7f9174;
-  --color-signal: #ff8a1e;
-  --color-signal-dim: #a3561a;
-  --color-phosphor: #6dff8e;
-  --color-phosphor-dim: #2f7a43;
-  --color-alarm: #ff4d3d;
+  --color-void: #0f140e;
+  --color-panel: #161e14;
+  --color-panel-raised: #1f2a1c;
+  --color-panel-hover: #263323;
+  --color-line: #2d3a29;
+  --color-line-bright: #4b5f42;
+  --color-ink: #effae4;
+  --color-ink-dim: #a8bc9b;
+  --color-ink-faint: #74866a;
+  --color-signal: #ff8a00;
+  --color-signal-bright: #ffa53d;
+  --color-signal-dim: #b35f00;
+  --color-phosphor: #5cff8f;
+  --color-phosphor-dim: #3ab863;
+  --color-alarm: #ff4f3d;
+
+  --animate-enter: enter 180ms ease-out both;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-menu: menu 110ms ease-out both;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes menu {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: -200% 0;
+    }
+    to {
+      background-position: 200% 0;
+    }
+  }
 }
 
 html,
@@ -23,7 +52,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-void);
+  background: radial-gradient(ellipse at top left, #1a2417 0%, var(--color-void) 55%);
   color: var(--color-ink);
   font-family: var(--font-mono);
   font-size: 14px;
@@ -41,20 +70,36 @@ textarea {
   color: var(--color-void);
 }
 
+:focus-visible {
+  outline: 1px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--color-panel);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--color-line);
-  border: 2px solid var(--color-panel);
+  border: 2px solid var(--color-void);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-line-bright);
 }
 
 .glow {
-  text-shadow: 0 0 6px color-mix(in srgb, currentColor 55%, transparent);
+  text-shadow:
+    0 0 3px color-mix(in srgb, currentColor 70%, transparent),
+    0 0 14px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.glow-box {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-signal) 60%, transparent),
+    0 0 18px color-mix(in srgb, var(--color-signal) 35%, transparent);
 }
 
 .crt::after {
@@ -64,13 +109,24 @@ textarea {
   inset: 0;
   z-index: 100;
   background:
-    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 60%, rgb(0 0 0 / 0.45) 100%);
+    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.07) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 70%, rgb(0 0 0 / 0.28) 100%);
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-panel-raised) 0%,
+    var(--color-panel-hover) 50%,
+    var(--color-panel-raised) 100%
+  );
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
 }
 
 .readme {
   user-select: text;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 .readme h1,
 .readme h2,

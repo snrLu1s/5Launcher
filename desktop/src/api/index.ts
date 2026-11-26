@@ -5,6 +5,7 @@ import type {
   InstallRequest,
   ListingStatus,
   Lock,
+  ModPaths,
   PackageDetails,
   Profile,
   ProfileMod,
@@ -27,6 +28,8 @@ export const api = {
   deleteProfile: (id: string) => invoke<void>("delete_profile", { id }),
   profileMods: (id: string) => invoke<ProfileMod[]>("profile_mods", { id }),
   profileLock: (id: string) => invoke<Lock>("profile_lock", { id }),
+  modPaths: (profileId: string, id: string) => invoke<ModPaths>("mod_paths", { profileId, id }),
+  exportProfileCode: (profileId: string) => invoke<string>("export_profile_code", { profileId }),
 
   listingStatus: () => invoke<ListingStatus>("listing_status"),
   refreshListing: (jobId: string) => invoke<RefreshResult>("refresh_listing", { jobId }),

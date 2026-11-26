@@ -11,7 +11,7 @@ export function JobBar() {
   }
 
   return (
-    <div className="border-t border-line bg-panel px-4 py-2">
+    <div className="animate-enter border-t border-signal/40 bg-panel px-4 py-2 shadow-[0_-6px_20px_rgb(0_0_0/0.35)]">
       {jobs.map((job) => {
         const progress = job.progress;
         const isBytes = progress?.stage === "download" && progress.detail !== null;
@@ -22,7 +22,7 @@ export function JobBar() {
           : "";
         return (
           <div key={job.id} className="flex items-center gap-4 py-1">
-            <div className="w-64 truncate text-xs text-phosphor glow">{job.title}</div>
+            <div className="w-64 truncate text-xs font-bold text-phosphor glow">{job.title}</div>
             <div className="w-56 truncate text-xs text-ink-dim">
               {progress ? `${t(`job.stage.${progress.stage}`)} ${progress.detail ?? ""}` : "…"}
             </div>
@@ -30,7 +30,7 @@ export function JobBar() {
               <ProgressBar done={progress?.done ?? 0} total={progress?.total ?? 0} />
             </div>
             <div className="w-36 text-right text-xs text-ink-dim">{counter}</div>
-            <Button onClick={() => cancelJob(job.id)}>{t("job.cancel")}</Button>
+            <Button size="sm" variant="danger" onClick={() => cancelJob(job.id)}>{t("job.cancel")}</Button>
           </div>
         );
       })}

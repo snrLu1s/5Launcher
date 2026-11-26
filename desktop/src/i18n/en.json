@@ -1,5 +1,11 @@
 {
-  "nav": { "mods": "Mods", "browse": "Thunderstore", "group": "Group", "settings": "Settings", "logs": "Logs" },
+  "nav": {
+    "mods": "Mods",
+    "browse": "Thunderstore",
+    "group": "Group",
+    "settings": "Settings",
+    "logs": "Logs"
+  },
   "profiles": {
     "title": "Profiles",
     "new": "New profile",
@@ -14,12 +20,20 @@
     "mods_one": "{{count}} mod",
     "mods_other": "{{count}} mods",
     "empty": "No profiles yet. Create the first one.",
-    "installingLoader": "Installing BepInEx…"
+    "installingLoader": "Installing BepInEx…",
+    "exportCode": "Export r2modman code",
+    "exporting": "Uploading the profile to Thunderstore…",
+    "deleteTitle": "Delete profile"
   },
-  "play": { "play": "Play", "vanilla": "Vanilla", "started": "Steam is starting the game…" },
+  "play": {
+    "play": "Play",
+    "vanilla": "Vanilla",
+    "started": "Steam is starting the game…",
+    "withProfile": "Play with \"{{name}}\""
+  },
   "mods": {
     "noProfile": "Pick or create a profile on the left.",
-    "empty": "Only BepInEx so far. Find mods in the Thunderstore tab.",
+    "empty": "No mods in this profile yet",
     "enabled": "On",
     "disabled": "Off",
     "remove": "Remove",
@@ -27,11 +41,29 @@
     "deprecated": "deprecated",
     "updateAvailable": "{{version}} available",
     "openFolder": "Open folder",
-    "lockHash": "Build hash"
+    "lockHash": "Build hash",
+    "noProfileHint": "A profile is a separate mod setup with its own BepInEx. Create one in the bottom left.",
+    "emptyHint": "BepInEx is already installed. Find mods in the Thunderstore tab or right-click a mod there.",
+    "findMods": "Find mods",
+    "update": "Update",
+    "updateTo": "Update to {{version}}",
+    "chooseVersion": "Choose version",
+    "enable": "Enable",
+    "disable": "Disable",
+    "openModFolder": "Open mod folder",
+    "openConfig": "Open config",
+    "noFolder": "The mod folder was not found.",
+    "noConfig": "No config for this mod yet, opening the config folder. It appears after the first game launch.",
+    "removeTitle": "Remove mod",
+    "confirmRemove": "Remove \"{{name}}\" from the profile? Its configs stay in place."
   },
   "browse": {
     "search": "Search mods…",
-    "sort": { "popular": "Popular", "updated": "Updated", "rating": "Rating" },
+    "sort": {
+      "popular": "Popular",
+      "updated": "Updated",
+      "rating": "Rating"
+    },
     "allCategories": "All categories",
     "showDeprecated": "Deprecated",
     "refresh": "Refresh list",
@@ -52,7 +84,13 @@
     "downloads": "downloads",
     "openOnSite": "Open on Thunderstore",
     "selectProfileFirst": "Pick a profile first.",
-    "pickPackage": "Pick a mod from the list."
+    "pickPackage": "Pick a mod from the list.",
+    "installInto": "Install into \"{{name}}\"",
+    "installIntoProfile": "Install into profile…",
+    "copyId": "Copy ID",
+    "loadingHint": "Downloading the mod list from Thunderstore, this takes about a minute.",
+    "noResultsHint": "Try another query or clear the category.",
+    "pickPackageHint": "Right-click a mod for quick actions."
   },
   "plan": {
     "title": "What will change",
@@ -82,8 +120,15 @@
       "apply": "Applying changes"
     }
   },
-  "group": { "soon": "Syncing with friends arrives in phase 3." },
-  "logs": { "soon": "The crash analyzer arrives in phase 4.", "launcherLogs": "Launcher logs", "open": "Open folder" },
+  "group": {
+    "soon": "Syncing with friends arrives in phase 3.",
+    "soonHint": "A shared build, config sync and voting for mods."
+  },
+  "logs": {
+    "soon": "The crash analyzer arrives in phase 4.",
+    "launcherLogs": "Launcher logs",
+    "open": "Open folder"
+  },
   "settings": {
     "game": "Game folder",
     "notFound": "Lethal Company was not found automatically.",
@@ -115,5 +160,16 @@
     "network": "Can't reach Thunderstore. Check your connection.",
     "io": "Disk error: {{message}}",
     "unknown": "Something went wrong: {{message}}"
+  },
+  "common": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "copied": "Copied: {{text}}"
+  },
+  "dialogs": {
+    "codeTitle": "Code for \"{{name}}\"",
+    "codeHint": "Import this code in r2modman, Gale or 5Launcher. It expires after a while.",
+    "copy": "Copy",
+    "copied": "Copied ✓"
   }
 }

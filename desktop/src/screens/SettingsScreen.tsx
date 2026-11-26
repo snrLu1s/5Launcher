@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
-import { Button, SectionTitle } from "../components/ui";
+import { Button, Card, SectionTitle } from "../components/ui";
 import { LANGUAGES, setLanguage } from "../i18n";
 import { errorText } from "../lib/errors";
 import { useUi } from "../stores/ui";
@@ -29,8 +29,8 @@ export function SettingsScreen() {
   });
 
   return (
-    <div className="max-w-3xl space-y-8 p-6">
-      <section>
+    <div className="max-w-3xl animate-enter space-y-4 p-6">
+      <Card className="p-5">
         <SectionTitle>{t("settings.game")}</SectionTitle>
         <div className="flex items-center gap-3">
           <code className={`flex-1 truncate ${game.data?.gameDir ? "text-phosphor" : "text-alarm"}`}>
@@ -41,9 +41,9 @@ export function SettingsScreen() {
         <div className="mt-2 text-xs text-ink-dim">
           {t("settings.steam")}: {game.data?.steamDir ?? t("settings.steamMissing")}
         </div>
-      </section>
+      </Card>
 
-      <section>
+      <Card className="p-5">
         <SectionTitle>{t("settings.doorstop")}</SectionTitle>
         <p className="mb-3 text-xs text-ink-dim">{t("settings.doorstopHint")}</p>
         <div className="flex items-center gap-3">
@@ -58,9 +58,9 @@ export function SettingsScreen() {
             {t("settings.removeDoorstop")}
           </Button>
         </div>
-      </section>
+      </Card>
 
-      <section>
+      <Card className="p-5">
         <SectionTitle>{t("settings.interface")}</SectionTitle>
         <label className="flex items-center gap-2">
           <input type="checkbox" className="accent-signal" checked={scanlines} onChange={(e) => setScanlines(e.target.checked)} />
@@ -71,14 +71,15 @@ export function SettingsScreen() {
           {LANGUAGES.map((language) => (
             <Button
               key={language}
-              variant={i18n.language === language ? "primary" : "ghost"}
+              size="sm"
+              variant={i18n.language === language ? "outline" : "ghost"}
               onClick={() => setLanguage(language)}
             >
               {language}
             </Button>
           ))}
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

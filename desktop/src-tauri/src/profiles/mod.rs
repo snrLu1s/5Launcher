@@ -198,6 +198,7 @@ pub struct ProfileMod {
     pub latest: Option<String>,
     pub is_deprecated: bool,
     pub categories: Vec<String>,
+    pub package_url: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -218,6 +219,7 @@ pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<Pro
                 icon: summary.as_ref().map(|s| s.icon.clone()).unwrap_or_default(),
                 latest: summary.as_ref().map(|s| s.latest.clone()),
                 is_deprecated: summary.as_ref().is_some_and(|s| s.is_deprecated),
+                package_url: summary.as_ref().map(|s| s.package_url.clone()),
                 categories: summary.map(|s| s.categories).unwrap_or_default(),
                 id: locked.id,
                 version: locked.version,
@@ -231,4 +233,59 @@ pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<Pro
 pub fn profile_lock(state: State<'_, AppState>, id: String) -> AppResult<Lock> {
     require(&state.db, &id)?;
     Lock::read(&state.paths.profile(&id))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModPaths {
+    pub folder: Option<String>,
+    pub configs: Vec<String>,
+}
+
+/// Configs are named by plugin GUID, which the lock does not know, so they are matched by mod name.
+pub fn find_configs(config_dir: &std::path::Path, mod_id: &str) -> Vec<std::path::PathBuf> {
+    let simplify = |text: &str| text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let name = simplify(mod_id.split_once('-').map_or(mod_id, |(_, name)| name));
+    if name.len() < 3 {
+        return Vec::new();
+    }
+    let Ok(entries) = fs::read_dir(config_dir) else { return Vec::new() };
+    let mut found: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cfg")))
+        .filter(|path| path.file_stem().is_some_and(|stem| simplify(&stem.to_string_lossy()).contains(&name)))
+        .collect();
+    found.sort();
+    found
+}
+
+#[tauri::command(async)]
+pub fn mod_paths(state: State<'_, AppState>, profile_id: String, id: String) -> AppResult<ModPaths> {
+    require(&state.db, &profile_id)?;
+    let profile_dir = state.paths.profile(&profile_id);
+    let folder = crate::install::layout::MOD_ROUTES
+        .iter()
+        .map(|route| profile_dir.join(route).join(&id))
+        .find(|path| path.is_dir());
+    let configs = find_configs(&profile_dir.join("BepInEx").join("config"), &id);
+    let text = |path: std::path::PathBuf| path.to_string_lossy().to_string();
+    Ok(ModPaths { folder: folder.map(text), configs: configs.into_iter().map(text).collect() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_configs_by_mod_name() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["me.swipez.melonloader.morecompany.cfg", "BepInEx.cfg", "LateCompany.cfg", "morecompany.txt"] {
+            fs::write(dir.path().join(name), "").unwrap();
+        }
+        let found = find_configs(dir.path(), "notnotnotswipez-MoreCompany");
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ends_with("me.swipez.melonloader.morecompany.cfg"));
+        assert!(find_configs(dir.path(), "BepInEx-BepInExPack").is_empty());
+    }
 }

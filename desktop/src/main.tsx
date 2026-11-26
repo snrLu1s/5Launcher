@@ -3,6 +3,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./i18n";
 import "./index.css";
+import { ContextMenuHost } from "./components/ContextMenu";
+import { DialogHost } from "./components/Dialogs";
 import { Header } from "./components/Header";
 import { InstallDialog } from "./components/InstallDialog";
 import { JobBar } from "./components/JobBar";
@@ -27,6 +29,12 @@ const SCREENS: Record<Screen, () => React.JSX.Element> = {
   logs: LogsScreen,
 };
 
+/** The webview's own menu (Reload, Inspect) makes no sense in a launcher; text fields keep it for copy/paste. */
+document.addEventListener("contextmenu", (event) => {
+  const target = event.target as HTMLElement;
+  if (!target.closest("input, textarea")) event.preventDefault();
+});
+
 function App() {
   const { screen, scanlines } = useUi();
   useBackgroundListingRefresh();
@@ -37,12 +45,14 @@ function App() {
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div key={screen} className="min-h-0 flex-1 animate-enter overflow-y-auto">
           <Current />
         </div>
         <JobBar />
       </main>
       <InstallDialog />
+      <DialogHost />
+      <ContextMenuHost />
       <Toast />
     </div>
   );
