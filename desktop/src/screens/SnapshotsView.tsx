@@ -1,9 +1,10 @@
+import { History, RotateCcw, Trash2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import type { Profile, Snapshot } from "../api/types";
 import { confirmAction } from "../components/Dialogs";
-import { Button, Card, EmptyState, RowSkeletons, Tag } from "../components/ui";
+import { Button, Card, EmptyState, IconButton, RowSkeletons, Tag } from "../components/ui";
 import { refreshProfiles } from "../lib/actions";
 import { errorText, isCancelled } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
@@ -65,7 +66,7 @@ export function SnapshotsView({ profile }: { profile: Profile }) {
     );
   }
   if (!snapshots.data?.length) {
-    return <EmptyState icon="[ ◷ ]" title={t("snapshots.none")} hint={t("snapshots.noneHint")} />;
+    return <EmptyState icon={History} title={t("snapshots.none")} hint={t("snapshots.noneHint")} />;
   }
 
   return (
@@ -80,12 +81,10 @@ export function SnapshotsView({ profile }: { profile: Profile }) {
             {snapshot.lockHash === profile.lockHash && <span className="ml-2 text-phosphor">{t("snapshots.sameAsNow")}</span>}
             {index === 0 && <span className="ml-2 text-signal">{t("snapshots.latest")}</span>}
           </div>
-          <Button size="sm" variant="outline" onClick={() => restore(snapshot)}>
-            ↶ {t("snapshots.restore")}
+          <Button size="sm" variant="outline" icon={RotateCcw} onClick={() => restore(snapshot)}>
+            {t("snapshots.restore")}
           </Button>
-          <Button size="sm" variant="danger" title={t("snapshots.delete")} onClick={() => remove(snapshot)}>
-            ✕
-          </Button>
+          <IconButton variant="danger" icon={Trash2} label={t("snapshots.delete")} onClick={() => remove(snapshot)} />
         </Card>
       ))}
     </div>

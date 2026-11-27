@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Copy, FileDown, FolderOpen, Import, Pencil, Play, Plus, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
@@ -9,7 +10,7 @@ import { runJob } from "../lib/jobs";
 import { useUi } from "../stores/ui";
 import { contextMenuHandler, type MenuItem } from "./ContextMenu";
 import { openImport } from "./ImportDialog";
-import { Button, Skeleton } from "./ui";
+import { Button, Icon, IconButton, Skeleton } from "./ui";
 
 export function useProfiles() {
   return useQuery({ queryKey: ["profiles"], queryFn: api.listProfiles });
@@ -21,15 +22,15 @@ export function useProfileMenu() {
   const setRenamingProfileId = useUi((state) => state.setRenamingProfileId);
 
   return (profile: Profile): MenuItem[] => [
-    { label: t("play.play"), icon: "▶", onSelect: () => profileActions.launch(profile.id) },
+    { label: t("play.play"), icon: Play, onSelect: () => profileActions.launch(profile.id) },
     { separator: true },
-    { label: t("profiles.rename"), icon: "✎", onSelect: () => setRenamingProfileId(profile.id) },
-    { label: t("profiles.clone"), icon: "⧉", onSelect: () => profileActions.clone(profile, queryClient) },
-    { label: t("mods.openFolder"), icon: "▤", onSelect: () => profileActions.openFolder(profile) },
-    { label: t("profiles.exportCode"), icon: "⇪", onSelect: () => profileActions.exportCode(profile) },
-    { label: t("profiles.exportFile"), icon: "▾", onSelect: () => profileActions.exportFile(profile) },
+    { label: t("profiles.rename"), icon: Pencil, onSelect: () => setRenamingProfileId(profile.id) },
+    { label: t("profiles.clone"), icon: Copy, onSelect: () => profileActions.clone(profile, queryClient) },
+    { label: t("mods.openFolder"), icon: FolderOpen, onSelect: () => profileActions.openFolder(profile) },
+    { label: t("profiles.exportCode"), icon: Share2, onSelect: () => profileActions.exportCode(profile) },
+    { label: t("profiles.exportFile"), icon: FileDown, onSelect: () => profileActions.exportFile(profile) },
     { separator: true },
-    { label: t("profiles.delete"), icon: "✕", danger: true, onSelect: () => profileActions.remove(profile, queryClient) },
+    { label: t("profiles.delete"), icon: Trash2, danger: true, onSelect: () => profileActions.remove(profile, queryClient) },
   ];
 }
 
@@ -64,16 +65,16 @@ export function Sidebar() {
   });
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel/90">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-4">
-        <img src="/logo.png" alt="" className="h-11 w-11 drop-shadow-[0_0_10px_rgb(255_138_0/0.45)]" />
+    <aside className="glass flex w-64 shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)]">
+      <div className="flex items-center gap-3 px-4 pb-3 pt-4">
+        <img src="/logo.png" alt="" className="h-11 w-11 rounded-xl drop-shadow-[var(--accent-glow)]" />
         <div>
-          <div className="text-lg font-bold tracking-[0.2em] text-signal glow">5LAUNCHER</div>
-          <div className="text-[10px] uppercase tracking-[0.3em] text-ink-dim">lethal company</div>
+          <div className="font-display text-lg font-bold tracking-[0.12em] text-signal glow">5Launcher</div>
+          <div className="text-[10px] uppercase tracking-[0.3em] text-ink-dim">Lethal Company</div>
         </div>
       </div>
 
-      <div className="px-4 pb-2 pt-4 text-[10px] font-bold uppercase tracking-[0.3em] text-ink-dim">{t("profiles.title")}</div>
+      <div className="px-4 pb-2 pt-2 text-[10px] font-bold uppercase tracking-[0.3em] text-ink-faint">{t("profiles.title")}</div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-2">
         {profiles.isPending && [0, 1, 2].map((index) => <Skeleton key={index} className="h-12" />)}
         {profiles.data?.length === 0 && <p className="px-2 py-2 text-xs leading-relaxed text-ink-dim">{t("profiles.empty")}</p>}
@@ -93,8 +94,8 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-line px-3 pt-3">
-        <Button className="w-full" variant="outline" onClick={openImport}>
-          ⇩ {t("import.button")}
+        <Button className="w-full" variant="outline" icon={Import} onClick={openImport}>
+          {t("import.button")}
         </Button>
       </div>
       <form
@@ -109,11 +110,9 @@ export function Sidebar() {
           onChange={(event) => setNewName(event.target.value)}
           placeholder={t("profiles.namePlaceholder")}
           maxLength={48}
-          className="min-w-0 flex-1 border border-line-bright bg-void px-2 py-1.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-signal"
+          className="min-w-0 flex-1 border border-line-bright px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-signal"
         />
-        <Button type="submit" variant="primary" disabled={!newName.trim() || create.isPending} title={t("profiles.new")}>
-          +
-        </Button>
+        <IconButton type="submit" variant="primary" icon={Plus} label={t("profiles.new")} disabled={!newName.trim() || create.isPending} />
       </form>
     </aside>
   );
@@ -135,17 +134,21 @@ function ProfileItem({
     <button
       onClick={onSelect}
       onContextMenu={onContextMenu}
-      className={`group block w-full border-l-2 px-3 py-2 text-left transition-all duration-150 ${
+      className={`press group block w-full rounded-[var(--radius-md)] border px-3 py-2 text-left ${
         active
-          ? "border-signal bg-signal/12 text-signal shadow-[inset_0_0_20px_rgb(255_138_0/0.08)]"
-          : "border-transparent text-ink hover:border-line-bright hover:bg-panel-hover"
+          ? "border-signal/40 bg-signal/14 text-signal shadow-[inset_0_1px_0_var(--glass-highlight)]"
+          : "border-transparent text-ink hover:bg-panel-hover"
       }`}
     >
-      <div className={`truncate font-bold ${active ? "glow" : ""}`}>
-        <span className={`mr-1 inline-block transition-transform ${active ? "" : "opacity-0 group-hover:opacity-60"}`}>▸</span>
-        {profile.name}
+      <div className={`flex items-center gap-1 truncate font-semibold ${active ? "glow" : ""}`}>
+        <Icon
+          icon={ChevronRight}
+          size={14}
+          className={`transition-all duration-300 ${active ? "" : "-ml-1 opacity-0 group-hover:ml-0 group-hover:opacity-60"}`}
+        />
+        <span className="truncate">{profile.name}</span>
       </div>
-      <div className={`pl-4 text-xs ${active ? "text-signal/80" : "text-ink-dim"}`}>
+      <div className={`pl-[18px] text-xs ${active ? "text-signal/80" : "text-ink-dim"}`}>
         {t("profiles.mods", { count: profile.modCount })}
       </div>
     </button>
@@ -182,7 +185,7 @@ function RenameField({ profile }: { profile: Profile }) {
         if (event.key === "Enter") save();
         if (event.key === "Escape") setRenamingProfileId(null);
       }}
-      className="w-full border border-signal bg-void px-3 py-2 font-bold text-signal outline-none glow-box"
+      className="w-full border border-signal px-3 py-2 font-semibold text-signal outline-none glow-box"
     />
   );
 }

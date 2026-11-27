@@ -54,7 +54,7 @@ export function ImportDialog() {
 }
 
 function Title({ children }: { children: string }) {
-  return <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">{`> ${children}`}</h2>;
+  return <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.25em] text-signal glow"><span className="term-only">{"> "}</span>{children}</h2>;
 }
 
 function InputStep({ error }: { error?: string }) {

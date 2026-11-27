@@ -226,7 +226,7 @@
     "doorstopAbsent": "не установлен",
     "removeDoorstop": "Убрать Doorstop из папки игры",
     "interface": "Интерфейс",
-    "scanlines": "Эффект CRT (scanlines)",
+    "scanlines": "Строки развёртки (scanlines)",
     "language": "Язык",
     "discord": "Показывать статус в Discord",
     "discordHint": "Профиль, число модов и время в игре — в вашем статусе Discord. Работает, когда Discord запущен; никуда больше ничего не отправляется.",
@@ -242,7 +242,14 @@
     "cleaned": "Освобождено {{size}}",
     "updates": "Обновления лаунчера",
     "version": "Версия {{version}}",
-    "checkUpdates": "Проверить обновления"
+    "checkUpdates": "Проверить обновления",
+    "themes": {
+      "console": "Консоль",
+      "white": "Белая",
+      "black": "Чёрная"
+    },
+    "reduceTransparency": "Уменьшить прозрачность",
+    "reduceTransparencyHint": "Панели становятся непрозрачными, без размытия. Быстрее на слабых ПК и легче читать."
   },
   "errors": {
     "game_not_found": "Не нашли Lethal Company. Укажите папку игры в настройках.",

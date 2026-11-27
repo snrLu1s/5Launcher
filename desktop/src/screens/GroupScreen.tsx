@@ -1,3 +1,4 @@
+import { CircleAlert, CloudDownload, CloudUpload, Equal, ThumbsDown, ThumbsUp, UserMinus, UsersRound, Check, Copy, Link, RefreshCw, ShieldCheck, ShieldMinus, LogOut, Smartphone, Package, UserRound, Vote, Mail } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,7 @@ import { DiffList, DiffSummary } from "../components/DiffView";
 import { GroupFeed } from "../components/GroupFeed";
 import { requestInstall } from "../components/InstallDialog";
 import { useProfiles } from "../components/Sidebar";
-import { Button, Card, EmptyState, Modal, RowSkeletons, SectionTitle, Tag } from "../components/ui";
+import { Button, Card, DialogTitle, EmptyState, Icon, IconButton, Modal, RowSkeletons, SectionTitle, Tag } from "../components/ui";
 import { copyText, refreshProfiles } from "../lib/actions";
 import { errorText, isCancelled } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
@@ -52,7 +53,7 @@ export function GroupScreen() {
             <button
               key={group.id}
               onClick={() => setSelected(group.id)}
-              className={`block w-full border-l-2 px-3 py-2 text-left transition-colors ${
+              className={`press block w-full rounded-[var(--radius-md)] border px-3 py-2 text-left ${
                 group.id === current?.id ? "border-signal bg-signal/12 text-signal" : "border-transparent text-ink hover:bg-panel-hover"
               }`}
             >
@@ -67,7 +68,7 @@ export function GroupScreen() {
         {current ? (
           <GroupPanel key={current.id} groupId={current.id} account={account.data} />
         ) : (
-          <EmptyState icon={"(o)─(o)\n  │\n (o)"} title={t("group.noGroups")} hint={t("group.noGroupsHint")} />
+          <EmptyState icon={UsersRound} title={t("group.noGroups")} hint={t("group.noGroupsHint")} />
         )}
       </section>
     </div>
@@ -86,9 +87,9 @@ function SignIn() {
 
   return (
     <div className="mx-auto max-w-xl animate-enter space-y-4 p-8">
-      <EmptyState icon={"(o)─(o)\n  │\n (o)"} title={t("group.signInTitle")} hint={t("group.signInHint")} />
+      <EmptyState icon={UsersRound} title={t("group.signInTitle")} hint={t("group.signInHint")} />
       <Card className="p-5">
-        <SectionTitle>{t("group.newAccount")}</SectionTitle>
+        <SectionTitle icon={UserRound}>{t("group.newAccount")}</SectionTitle>
         <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), nickname.trim() && register.mutate())}>
           <input className={inputClass} value={nickname} maxLength={32} placeholder={t("group.nickname")} onChange={(e) => setNickname(e.target.value)} />
           <Button type="submit" variant="primary" disabled={!nickname.trim() || register.isPending}>
@@ -97,7 +98,7 @@ function SignIn() {
         </form>
       </Card>
       <Card className="p-5">
-        <SectionTitle>{t("group.linkDevice")}</SectionTitle>
+        <SectionTitle icon={Smartphone}>{t("group.linkDevice")}</SectionTitle>
         <p className="mb-3 text-xs text-ink-dim">{t("group.linkDeviceHint")}</p>
         <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), code.trim() && claim.mutate())}>
           <input className={inputClass} value={code} maxLength={16} placeholder="ABCDEFGH23" onChange={(e) => setCode(e.target.value)} />
@@ -136,6 +137,7 @@ function AccountCard({ account }: { account: Account }) {
       <div className="mt-2 flex gap-2">
         <Button
           size="sm"
+          icon={Smartphone}
           onClick={async () => {
             try {
               setLinkCode((await syncApi.linkCode()).code);
@@ -254,7 +256,7 @@ function GroupPanel({ groupId, account }: { groupId: string; account: Account })
       </div>
     );
   }
-  if (details.isError) return <EmptyState icon="[ ! ]" title={errorText(details.error)} />;
+  if (details.isError) return <EmptyState icon={CircleAlert} title={errorText(details.error)} />;
   const { group } = details.data;
   const canEdit = group.role !== "member";
 
@@ -280,18 +282,22 @@ function InviteCard({ groupId, code }: { groupId: string; code: string }) {
   const link = `5launcher://join/${code}`;
   return (
     <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <span className="text-xs uppercase tracking-widest text-ink-dim">{t("group.invite")}</span>
+      <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-ink-dim">
+        <Icon icon={Mail} size={14} />
+        {t("group.invite")}
+      </span>
       <code className="select-all text-lg font-bold tracking-[0.2em] text-phosphor glow">{code}</code>
       <span className="flex-1" />
-      <Button size="sm" onClick={() => copyText(code)}>
+      <Button size="sm" icon={Copy} onClick={() => copyText(code)}>
         {t("group.copyCode")}
       </Button>
-      <Button size="sm" onClick={() => copyText(link)}>
+      <Button size="sm" icon={Link} onClick={() => copyText(link)}>
         {t("group.copyLink")}
       </Button>
       <Button
         size="sm"
         variant="danger"
+        icon={RefreshCw}
         onClick={async () => {
           const ok = await confirmAction({ title: t("group.rotate"), message: t("group.rotateMessage"), confirmLabel: t("group.rotate"), danger: true });
           if (!ok) return;
@@ -345,7 +351,7 @@ function BuildCard({ details, canEdit }: { details: GroupDetails; canEdit: boole
 
   return (
     <Card className="p-5">
-      <SectionTitle>{t("group.build")}</SectionTitle>
+      <SectionTitle icon={Package}>{t("group.build")}</SectionTitle>
       <div className="mb-3 flex items-center gap-2 text-sm">
         <span className="text-ink-dim">{t("group.localProfile")}:</span>
         <select
@@ -386,8 +392,8 @@ function BuildCard({ details, canEdit }: { details: GroupDetails; canEdit: boole
             </p>
           )}
           {status.data.remote && (
-            <div className={`flex items-center gap-3 border px-3 py-2 text-sm ${status.data.upToDate ? "border-phosphor/50 text-phosphor" : "border-signal/60 text-signal"}`}>
-              <span className="glow">{status.data.upToDate ? "✓" : "≠"}</span>
+            <div className={`flex items-center gap-3 rounded-[var(--radius-md)] border px-3 py-2 text-sm ${status.data.upToDate ? "border-phosphor/40 bg-phosphor/8 text-phosphor" : "border-signal/50 bg-signal/8 text-signal"}`}>
+              <Icon icon={status.data.upToDate ? Check : Equal} size={18} className="glow" />
               <span className="flex-1">
                 {status.data.upToDate ? (
                   t("group.inSync", { name: profile?.name ?? "" })
@@ -398,16 +404,16 @@ function BuildCard({ details, canEdit }: { details: GroupDetails; canEdit: boole
                 )}
               </span>
               {!status.data.upToDate && (
-                <Button size="sm" variant="primary" onClick={pull}>
-                  ⇩ {t("group.pull")}
+                <Button size="sm" variant="primary" icon={CloudDownload} onClick={pull}>
+                  {t("group.pull")}
                 </Button>
               )}
             </div>
           )}
           {canEdit && (
             <div className="flex items-center gap-3">
-              <Button variant="outline" onClick={startPublish}>
-                ⇪ {t("group.publish")}
+              <Button variant="outline" icon={CloudUpload} onClick={startPublish}>
+                {t("group.publish")}
               </Button>
               <span className="text-xs text-ink-dim">{t("group.publishHint", { name: profile?.name ?? "" })}</span>
             </div>
@@ -441,7 +447,7 @@ function PublishDialog({ groupId, preview, onClose, onDone }: { groupId: string;
 
   return (
     <Modal onClose={onClose} width={620}>
-      <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">{`> ${t("group.publishTitle")}`}</h2>
+      <DialogTitle icon={CloudUpload}>{t("group.publishTitle")}</DialogTitle>
       {stale ? (
         <p className="border border-alarm/50 bg-alarm/10 p-3 text-sm text-alarm">{t("group.publishStale")}</p>
       ) : (
@@ -504,7 +510,7 @@ function MembersCard({ details, account }: { details: GroupDetails; account: Acc
 
   return (
     <Card className="p-5">
-      <SectionTitle>{t("group.members", { count: group.members.length })}</SectionTitle>
+      <SectionTitle icon={UsersRound}>{t("group.members", { count: group.members.length })}</SectionTitle>
       <div className="space-y-1">
         {group.members.map((member) => {
           const state = byUser.get(member.userId);
@@ -512,7 +518,7 @@ function MembersCard({ details, account }: { details: GroupDetails; account: Acc
           return (
             <div key={member.userId} className="flex items-center gap-3 border-b border-line/60 py-2 last:border-0">
               <span
-                className={`h-2.5 w-2.5 shrink-0 ${state?.online ? "bg-phosphor shadow-[0_0_8px_rgb(92_255_143/0.8)]" : "bg-line-bright"}`}
+                className={`h-2.5 w-2.5 shrink-0 ${state?.online ? "bg-phosphor shadow-[0_0_8px_color-mix(in_srgb,var(--phosphor)_75%,transparent)]" : "bg-line-bright"}`}
                 title={state?.online ? t("group.online") : t("group.offline")}
               />
               <span className="font-bold text-ink">{member.nickname}</span>
@@ -522,14 +528,22 @@ function MembersCard({ details, account }: { details: GroupDetails; account: Acc
                 <PresenceNote state={state} />
               </span>
               {group.role === "owner" && member.role !== "owner" && (
-                <Button size="sm" onClick={() => setRole(member, member.role === "admin" ? "member" : "admin")}>
+                <Button
+                  size="sm"
+                  icon={member.role === "admin" ? ShieldMinus : ShieldCheck}
+                  onClick={() => setRole(member, member.role === "admin" ? "member" : "admin")}
+                >
                   {member.role === "admin" ? t("group.demote") : t("group.promote")}
                 </Button>
               )}
               {(self ? member.role !== "owner" : rank[group.role] > rank[member.role]) && (
-                <Button size="sm" variant="danger" onClick={() => remove(member)}>
-                  {self ? t("group.leave") : "✕"}
-                </Button>
+                self ? (
+                  <Button size="sm" variant="danger" icon={LogOut} onClick={() => remove(member)}>
+                    {t("group.leave")}
+                  </Button>
+                ) : (
+                  <IconButton variant="danger" icon={UserMinus} label={t("group.kick")} onClick={() => remove(member)} />
+                )
               )}
             </div>
           );
@@ -587,7 +601,7 @@ function ProposalsCard({ groupId, profileId, canEdit }: { groupId: string; profi
 
   return (
     <Card className="p-5">
-      <SectionTitle>{t("group.proposals")}</SectionTitle>
+      <SectionTitle icon={Vote}>{t("group.proposals")}</SectionTitle>
       {proposals.data?.length === 0 && <p className="text-sm text-ink-dim">{t("group.noProposals")}</p>}
       <div className="space-y-1">
         {proposals.data?.map((proposal) => (
@@ -604,11 +618,11 @@ function ProposalsCard({ groupId, profileId, canEdit }: { groupId: string; profi
             </div>
             {proposal.status === "open" ? (
               <>
-                <Button size="sm" variant={proposal.myVote === 1 ? "phosphor" : "ghost"} onClick={() => vote(proposal, 1)}>
-                  ▲ {proposal.up}
+                <Button size="sm" variant={proposal.myVote === 1 ? "phosphor" : "ghost"} icon={ThumbsUp} onClick={() => vote(proposal, 1)}>
+                  {proposal.up}
                 </Button>
-                <Button size="sm" variant={proposal.myVote === -1 ? "danger" : "ghost"} onClick={() => vote(proposal, -1)}>
-                  ▼ {proposal.down}
+                <Button size="sm" variant={proposal.myVote === -1 ? "danger" : "ghost"} icon={ThumbsDown} onClick={() => vote(proposal, -1)}>
+                  {proposal.down}
                 </Button>
                 {canEdit && (
                   <>

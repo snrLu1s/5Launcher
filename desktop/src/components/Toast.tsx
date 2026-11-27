@@ -1,4 +1,6 @@
+import { Info } from "lucide-react";
 import { useEffect } from "react";
+import { Icon } from "./ui";
 import { useUi } from "../stores/ui";
 
 const VISIBLE_MS = 6000;
@@ -21,10 +23,10 @@ export function Toast() {
     <button
       key={toast}
       onClick={() => showToast(null)}
-      className="fixed bottom-16 right-6 z-50 max-w-md animate-enter break-all border border-signal bg-panel px-4 py-3 text-left text-sm text-ink shadow-[0_0_24px_rgb(255_138_0/0.3)]"
+      className="glass-strong press fixed bottom-20 right-6 z-50 flex max-w-md animate-pop items-start gap-2.5 break-all rounded-[var(--radius-lg)] px-4 py-3 text-left text-sm text-ink"
     >
-      <span className="mr-2 text-signal">{">"}</span>
-      {toast}
+      <Icon icon={Info} size={17} className="mt-px text-signal" />
+      <span>{toast}</span>
     </button>
   );
 }

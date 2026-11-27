@@ -74,7 +74,7 @@ export function InstallDialog() {
 
   return (
     <Modal onClose={() => set(null)}>
-      <h2 className="mb-4 text-sm uppercase tracking-[0.3em] text-signal glow">{`> ${t("plan.title")}`}</h2>
+      <h2 className="mb-4 text-sm uppercase tracking-[0.3em] text-signal glow"><span className="term-only">{"> "}</span>{t("plan.title")}</h2>
       {nothingToDo && <p className="text-ink-dim">{t("plan.nothing")}</p>}
       <ChangeList title={t("plan.added")} marker="+" tone="text-phosphor" items={diff.added.map((m) => `${m.id} ${m.version}`)} />
       <ChangeList

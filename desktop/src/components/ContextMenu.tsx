@@ -1,13 +1,17 @@
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { create } from "zustand";
+import { Icon } from "./ui";
 
 export type MenuItem =
   | { separator: true }
   | {
       separator?: false;
       label: string;
-      icon?: string;
+      icon?: LucideIcon;
+      /** Shows a check mark, e.g. for the current version in a list. */
+      checked?: boolean;
       danger?: boolean;
       disabled?: boolean;
       onSelect?: () => void;
@@ -167,7 +171,7 @@ function MenuList({
         tabIndex={-1}
         onKeyDown={onKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
-        className="fixed min-w-56 animate-menu border border-signal/60 bg-panel/98 py-1 shadow-[0_8px_30px_rgb(0_0_0/0.6),0_0_22px_rgb(255_138_0/0.18)] outline-none"
+        className="glass-strong fixed min-w-56 origin-top-left animate-menu rounded-[var(--radius-md)] p-1.5 outline-none"
         style={{ left: position.left, top: position.top }}
       >
         {items.map((item, index) =>
@@ -183,22 +187,23 @@ function MenuList({
                 if (!item.children) ref.current?.focus();
               }}
               onClick={() => activate(index)}
-              className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition-colors disabled:opacity-35 ${
+              className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] transition-colors duration-100 disabled:opacity-35 ${
                 active === index
                   ? item.danger
-                    ? "bg-alarm text-void"
-                    : "bg-signal/20 text-signal-bright"
+                    ? "bg-alarm text-on-signal"
+                    : "bg-signal/18 text-signal"
                   : item.danger
                     ? "text-alarm"
                     : "text-ink"
               }`}
             >
-              <span className="w-4 text-center opacity-80">{item.icon ?? ""}</span>
+              <span className="flex w-4 justify-center opacity-85">{item.icon && <Icon icon={item.icon} size={15} />}</span>
               <span className="flex-1">{item.label}</span>
-              {item.children && <span className="opacity-70">▸</span>}
+              {item.checked && <Icon icon={Check} size={14} className="text-phosphor" />}
+              {item.children && <Icon icon={ChevronRight} size={14} className="opacity-70" />}
             </button>
           ) : (
-            <div key={index} className="my-1 border-t border-line" />
+            <div key={index} className="mx-2 my-1 border-t border-line" />
           ),
         )}
       </div>

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
@@ -7,7 +8,7 @@ import type { FeedDiff, GroupEvent } from "../api/types";
 import { useFeed } from "../lib/feed";
 import { formatRelative } from "../lib/format";
 import { DiffList } from "./DiffView";
-import { Card, RowSkeletons, SectionTitle } from "./ui";
+import { Card, Icon, RowSkeletons, SectionTitle } from "./ui";
 
 const AVATAR_COLORS = ["#ff8a00", "#5cff8f", "#7aa2ff", "#ff6fae", "#ffd166", "#b388ff", "#4dd0e1"];
 
@@ -92,7 +93,10 @@ function FeedItem({ event }: { event: GroupEvent }) {
           <span className="text-ink-dim">{describe(event, t)}</span>
           {published && (
             <button className="mt-0.5 block text-left text-xs text-signal hover:underline" onClick={() => setOpen(!open)}>
-              {summary(published, t) || t("diff.nothing")} {open ? "▴" : "▾"}
+              <span className="inline-flex items-center gap-1">
+                {summary(published, t) || t("diff.nothing")}
+                <Icon icon={ChevronDown} size={13} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+              </span>
             </button>
           )}
           {published?.message && <div className="mt-0.5 text-xs text-ink">«{published.message}»</div>}

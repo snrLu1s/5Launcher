@@ -1,3 +1,4 @@
+import { Search, Copy, Download, ExternalLink, FolderInput, MousePointerClick, RefreshCw, SearchX, Star, Check, Users, CloudDownload, ChevronRight } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useDeferredValue, useState } from "react";
@@ -9,7 +10,7 @@ import { contextMenuHandler, type MenuItem } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
 import { SafeHtml } from "../components/SafeHtml";
 import { useProfiles } from "../components/Sidebar";
-import { Button, EmptyState, ModIcon, RowSkeletons, Skeleton, Tag } from "../components/ui";
+import { Button, EmptyState, Icon, ModIcon, RowSkeletons, Skeleton, Tag } from "../components/ui";
 import { copyText, modActions } from "../lib/actions";
 import { formatBytes, formatCount, formatDate, formatDateTime } from "../lib/format";
 import { errorText } from "../lib/errors";
@@ -38,17 +39,17 @@ function usePackageMenu() {
   return (item: PackageSummary): MenuItem[] => [
     {
       label: current ? t("browse.installInto", { name: current.name }) : t("browse.install"),
-      icon: "↓",
+      icon: Download,
       disabled: !current,
       onSelect: () => current && requestInstall(current.id, [{ id: item.fullName }]),
     },
     {
       label: t("browse.installIntoProfile"),
-      icon: "⇢",
+      icon: FolderInput,
       disabled: profiles.length === 0,
       children: profiles.map((profile) => ({
         label: profile.name,
-        icon: profile.id === profileId ? "▸" : "",
+        icon: profile.id === profileId ? ChevronRight : undefined,
         onSelect: () => requestInstall(profile.id, [{ id: item.fullName }]),
       })),
     },
@@ -56,16 +57,16 @@ function usePackageMenu() {
       ? [
           {
             label: t("browse.propose"),
-            icon: "☍",
+            icon: Users,
             children: groups.map((group) => ({ label: group.name, onSelect: () => propose(group.id, group.name, item) })),
           },
         ]
       : []),
     { separator: true },
-    { label: t("browse.openOnSite"), icon: "↗", onSelect: () => modActions.openOnSite(item.packageUrl) },
+    { label: t("browse.openOnSite"), icon: ExternalLink, onSelect: () => modActions.openOnSite(item.packageUrl) },
     {
       label: t("browse.copyId"),
-      icon: "⧉",
+      icon: Copy,
       onSelect: () => copyText(item.fullName).catch(() => showToast(item.fullName)),
     },
   ];
@@ -105,12 +106,12 @@ export function BrowseScreen() {
       <section className="flex w-[46%] min-w-[400px] flex-col border-r border-line">
         <div className="space-y-3 border-b border-line bg-panel/50 p-4">
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-signal">{">"}</span>
+            <Icon icon={Search} size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-signal" />
             <input
               value={text}
               onChange={(event) => setText(event.target.value)}
               placeholder={t("browse.search")}
-              className="w-full border border-line-bright bg-void py-2 pl-8 pr-3 text-ink outline-none transition-all placeholder:text-ink-faint focus:border-signal focus:shadow-[0_0_14px_rgb(255_138_0/0.2)]"
+              className="w-full border border-line-bright py-2 pl-9 pr-3 text-ink outline-none transition-all placeholder:text-ink-faint focus:border-signal focus:shadow-[0_0_14px_color-mix(in_srgb,var(--signal)_22%,transparent)]"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +155,8 @@ export function BrowseScreen() {
               })}
             </span>
             <Button size="sm" onClick={refresh.start} disabled={refresh.running}>
-              ↻ {t("browse.refresh")}
+              <Icon icon={RefreshCw} size={13} className={refresh.running ? "animate-spin" : ""} />
+              {t("browse.refresh")}
             </Button>
           </div>
         </div>
@@ -162,7 +164,7 @@ export function BrowseScreen() {
           {(status.isPending || (results.isPending && !listingEmpty)) && <RowSkeletons count={8} />}
           {listingEmpty && (
             <EmptyState
-              icon="[ ··· ]"
+              icon={CloudDownload}
               title={t("browse.emptyListing")}
               hint={refresh.running ? t("browse.loadingHint") : undefined}
               action={
@@ -175,7 +177,7 @@ export function BrowseScreen() {
             />
           )}
           {!listingEmpty && results.isSuccess && items.length === 0 && (
-            <EmptyState icon="[ ∅ ]" title={t("browse.noResults")} hint={t("browse.noResultsHint")} />
+            <EmptyState icon={SearchX} title={t("browse.noResults")} hint={t("browse.noResultsHint")} />
           )}
           {items.map((item) => (
             <PackageRow
@@ -200,7 +202,7 @@ export function BrowseScreen() {
         {selected ? (
           <PackagePanel key={selected} fullName={selected} />
         ) : (
-          <EmptyState icon={"<──"} title={t("browse.pickPackage")} hint={t("browse.pickPackageHint")} />
+          <EmptyState icon={MousePointerClick} title={t("browse.pickPackage")} hint={t("browse.pickPackageHint")} />
         )}
       </section>
     </div>
@@ -224,9 +226,9 @@ function PackageRow({
     <button
       onClick={() => onSelect(item.fullName)}
       onContextMenu={onContextMenu}
-      className={`flex w-full gap-3 border px-3 py-2.5 text-left transition-all duration-150 ${
+      className={`press flex w-full gap-3 rounded-[var(--radius-md)] border px-3 py-2.5 text-left ${
         active
-          ? "border-signal/70 bg-signal/12 shadow-[inset_0_0_20px_rgb(255_138_0/0.08)]"
+          ? "border-signal/70 bg-signal/12 shadow-[inset_0_0_20px_color-mix(in_srgb,var(--signal)_10%,transparent)]"
           : "border-transparent hover:border-line-bright hover:bg-panel-hover"
       }`}
     >
@@ -238,13 +240,19 @@ function PackageRow({
         </div>
         <div className="truncate text-xs text-ink-dim">{item.description}</div>
         <div className="mt-1 flex gap-3 text-[11px] text-phosphor-dim">
-          <span>↓ {formatCount(item.downloads)}</span>
+          <span className="inline-flex items-center gap-1">
+            <Icon icon={Download} size={11} />
+            {formatCount(item.downloads)}
+          </span>
           {item.growth !== null && item.growth > 0 && (
             <span className="text-signal">
               +{formatCount(item.growth)} {growthLabel}
             </span>
           )}
-          <span>★ {item.rating}</span>
+          <span className="inline-flex items-center gap-1">
+            <Icon icon={Star} size={11} />
+            {item.rating}
+          </span>
           <span>{formatDate(item.dateUpdated)}</span>
           {item.isDeprecated && <Tag tone="alarm">deprecated</Tag>}
         </div>
@@ -326,12 +334,19 @@ function PackagePanel({ fullName }: { fullName: string }) {
             </option>
           ))}
         </select>
-        <Button variant="primary" onClick={install} disabled={installed?.version === chosen.version}>
+        <Button
+          variant="primary"
+          icon={installed?.version === chosen.version ? Check : Download}
+          onClick={install}
+          disabled={installed?.version === chosen.version}
+        >
           {installed?.version === chosen.version
-            ? `✓ ${t("browse.installed", { version: installed.version })}`
-            : `↓ ${t("browse.installVersion", { version: chosen.version })}`}
+            ? t("browse.installed", { version: installed.version })
+            : t("browse.installVersion", { version: chosen.version })}
         </Button>
-        <Button onClick={() => openUrl(summary.packageUrl)}>↗ {t("browse.openOnSite")}</Button>
+        <Button icon={ExternalLink} onClick={() => openUrl(summary.packageUrl)}>
+          {t("browse.openOnSite")}
+        </Button>
         <span className="text-xs text-ink-dim">
           {formatBytes(chosen.fileSize)} · {formatCount(chosen.downloads)} {t("browse.downloads")}
         </span>
@@ -344,7 +359,10 @@ function PackagePanel({ fullName }: { fullName: string }) {
         ) : (
           <ul className="space-y-0.5 text-xs text-phosphor">
             {chosen.dependencies.map((dependency) => (
-              <li key={dependency}>› {dependency}</li>
+              <li key={dependency} className="flex items-center gap-1.5">
+                <Icon icon={ChevronRight} size={12} className="text-ink-faint" />
+                {dependency}
+              </li>
             ))}
           </ul>
         )}

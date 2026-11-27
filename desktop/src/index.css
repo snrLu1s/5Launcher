@@ -1,37 +1,57 @@
 @import "tailwindcss";
 
+/*
+ * Tailwind colour names stay the same in every theme; the themes below only swap the variables,
+ * so a theme change is instant and needs no re-render.
+ */
 @theme {
   --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "DejaVu Sans Mono", ui-monospace, monospace;
-  --color-void: #0f140e;
-  --color-panel: #161e14;
-  --color-panel-raised: #1f2a1c;
-  --color-panel-hover: #263323;
-  --color-line: #2d3a29;
-  --color-line-bright: #4b5f42;
-  --color-ink: #effae4;
-  --color-ink-dim: #a8bc9b;
-  --color-ink-faint: #74866a;
-  --color-signal: #ff8a00;
-  --color-signal-bright: #ffa53d;
-  --color-signal-dim: #b35f00;
-  --color-phosphor: #5cff8f;
-  --color-phosphor-dim: #3ab863;
-  --color-alarm: #ff4f3d;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-void: var(--void);
+  --color-panel: var(--panel);
+  --color-panel-raised: var(--panel-raised);
+  --color-panel-hover: var(--panel-hover);
+  --color-line: var(--line);
+  --color-line-bright: var(--line-bright);
+  --color-ink: var(--ink);
+  --color-ink-dim: var(--ink-dim);
+  --color-ink-faint: var(--ink-faint);
+  --color-signal: var(--signal);
+  --color-signal-bright: var(--signal-bright);
+  --color-signal-dim: var(--signal-dim);
+  --color-on-signal: var(--on-signal);
+  --color-phosphor: var(--phosphor);
+  --color-phosphor-dim: var(--phosphor-dim);
+  --color-alarm: var(--alarm);
 
-  --animate-enter: enter 180ms ease-out both;
+  --animate-enter: enter 260ms var(--ease-out) both;
   --animate-shimmer: shimmer 1.4s linear infinite;
-  --animate-menu: menu 110ms ease-out both;
+  --animate-menu: menu 200ms var(--ease-spring) both;
+  --animate-pop: pop 320ms var(--ease-spring) both;
+  --animate-fade: fade 200ms ease-out both;
 
   @keyframes enter {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(8px) scale(0.985);
+      filter: blur(3px);
     }
   }
   @keyframes menu {
     from {
       opacity: 0;
-      transform: scale(0.97);
+      transform: scale(0.94) translateY(-4px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.92);
     }
   }
   @keyframes shimmer {
@@ -44,6 +64,114 @@
   }
 }
 
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --blur: 28px;
+  --font-display: var(--font-sans);
+}
+
+/* Console: dark glass, orange glow, monospace headings and numbers. */
+:root,
+[data-theme="console"] {
+  color-scheme: dark;
+  --font-display: var(--font-mono);
+  --void: #0b0f0a;
+  --panel: rgb(22 30 20 / 0.62);
+  --panel-raised: rgb(34 46 31 / 0.66);
+  --panel-hover: rgb(44 58 40 / 0.7);
+  --line: rgb(140 180 120 / 0.16);
+  --line-bright: rgb(160 200 140 / 0.32);
+  --ink: #f2fbe9;
+  --ink-dim: #b2c6a6;
+  --ink-faint: #93a689;
+  --signal: #ff8a00;
+  --signal-bright: #ffa53d;
+  --signal-dim: #b35f00;
+  --on-signal: #140b00;
+  --phosphor: #5cff8f;
+  --phosphor-dim: #45c56d;
+  --alarm: #ff7d6e;
+  --bg-solid: radial-gradient(ellipse at 10% 0%, #1f2b1a 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 100%, #2b1c08 0%, transparent 50%), #0b0f0a;
+  --bg-tint: radial-gradient(ellipse at 100% 100%, rgb(255 138 0 / 0.08) 0%, transparent 55%), rgb(8 11 8 / 0.58);
+  --glass: rgb(20 27 18 / 0.55);
+  --glass-strong: rgb(18 24 16 / 0.86);
+  --glass-solid: #151c13;
+  --glass-edge: rgb(190 230 170 / 0.14);
+  --glass-highlight: rgb(255 255 255 / 0.09);
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  --accent-glow: 0 0 22px rgb(255 138 0 / 0.35);
+}
+
+/* White: light frosted glass like iOS, dark text. */
+[data-theme="white"] {
+  --font-display: var(--font-sans);
+  color-scheme: light;
+  --void: #f3f4f7;
+  --panel: rgb(255 255 255 / 0.6);
+  --panel-raised: rgb(255 255 255 / 0.75);
+  --panel-hover: rgb(255 255 255 / 0.9);
+  --line: rgb(20 30 60 / 0.1);
+  --line-bright: rgb(20 30 60 / 0.2);
+  --ink: #111318;
+  --ink-dim: #4a505c;
+  --ink-faint: #555b67;
+  --signal: #0055cc;
+  --signal-bright: #2a72e0;
+  --signal-dim: #00439f;
+  --on-signal: #ffffff;
+  --phosphor: #126b32;
+  --phosphor-dim: #14612f;
+  --alarm: #b5170c;
+  --bg-solid: radial-gradient(ellipse at 0% 0%, #dfe9ff 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 100%, #ffe6f1 0%, transparent 50%), #f1f2f6;
+  --bg-tint: rgb(246 247 250 / 0.55);
+  --glass: rgb(255 255 255 / 0.58);
+  --glass-strong: rgb(250 251 253 / 0.9);
+  --glass-solid: #ffffff;
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --glass-highlight: rgb(255 255 255 / 0.95);
+  --shadow: 0 10px 34px rgb(30 40 80 / 0.14);
+  --accent-glow: 0 6px 18px rgb(0 85 204 / 0.28);
+}
+
+/* Black: neutral dark glass, no terminal touches. */
+[data-theme="black"] {
+  --font-display: var(--font-sans);
+  color-scheme: dark;
+  --void: #050506;
+  --panel: rgb(36 36 40 / 0.55);
+  --panel-raised: rgb(48 48 54 / 0.62);
+  --panel-hover: rgb(62 62 70 / 0.7);
+  --line: rgb(255 255 255 / 0.09);
+  --line-bright: rgb(255 255 255 / 0.18);
+  --ink: #f5f5f7;
+  --ink-dim: #b4b4bc;
+  --ink-faint: #9a9aa3;
+  --signal: #6cb1ff;
+  --signal-bright: #8cc2ff;
+  --signal-dim: #3d8ae6;
+  --on-signal: #06101e;
+  --phosphor: #3ddc84;
+  --phosphor-dim: #2fb36b;
+  --alarm: #ff7a72;
+  --bg-solid: radial-gradient(ellipse at 0% 0%, #1b1d26 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 100%, #161a22 0%, transparent 50%), #050506;
+  --bg-tint: rgb(6 6 8 / 0.55);
+  --glass: rgb(28 28 32 / 0.55);
+  --glass-strong: rgb(24 24 28 / 0.88);
+  --glass-solid: #1b1b1f;
+  --glass-edge: rgb(255 255 255 / 0.12);
+  --glass-highlight: rgb(255 255 255 / 0.1);
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  --accent-glow: 0 6px 20px rgb(108 177 255 / 0.3);
+}
+
 html,
 body,
 #root {
@@ -52,26 +180,66 @@ body,
 
 body {
   margin: 0;
-  background: radial-gradient(ellipse at top left, #1a2417 0%, var(--color-void) 55%);
-  color: var(--color-ink);
-  font-family: var(--font-mono);
+  background: var(--bg-solid);
+  color: var(--ink);
+  font-family: var(--font-sans);
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+
+/* With the system material behind the window, the page only tints it. */
+:root[data-vibrancy="on"] body {
+  background: var(--bg-tint);
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* The terminal look (caps, tracking, glow, prompts, scanlines) belongs to the console theme only. */
+:root:not([data-theme="console"]) .uppercase {
+  text-transform: none;
+  letter-spacing: normal;
+}
+:root:not([data-theme="console"]) .glow,
+:root:not([data-theme="console"]) .glow-box {
+  text-shadow: none;
+}
+:root:not([data-theme="console"]) .term-only {
+  display: none;
 }
 
 input,
 textarea {
   user-select: text;
 }
+input:not([type="checkbox"]):not([type="range"]),
+select,
+textarea {
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--glass-solid) 70%, transparent);
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+}
+input:not([type="checkbox"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent);
+}
 
 ::selection {
-  background: var(--color-signal);
-  color: var(--color-void);
+  background: var(--signal);
+  color: var(--on-signal);
 }
 
 :focus-visible {
-  outline: 1px solid var(--color-signal);
+  outline: 2px solid color-mix(in srgb, var(--signal) 70%, transparent);
   outline-offset: 2px;
 }
 
@@ -83,45 +251,120 @@ textarea {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-line);
-  border: 2px solid var(--color-void);
+  background: var(--line-bright);
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-line-bright);
+  background-color: var(--ink-faint);
+}
+
+/*
+ * Glass. `.glass` blurs what is behind it and is meant for a handful of large surfaces (sidebar,
+ * header, dialogs, menus). `.glass-card` is the same look without the blur, cheap enough for lists.
+ */
+.glass,
+.glass-strong,
+.glass-card {
+  position: relative;
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 0 0 0.5px color-mix(in srgb, var(--glass-highlight) 40%, transparent),
+    var(--shadow);
+}
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur)) saturate(170%);
+}
+.glass-strong {
+  background: var(--glass-strong);
+  backdrop-filter: blur(calc(var(--blur) + 8px)) saturate(180%);
+}
+.glass-card {
+  background: var(--panel);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 2px 10px rgb(0 0 0 / 0.08);
+}
+/* A soft specular sheen along the top edge. */
+.glass::before,
+.glass-strong::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--glass-highlight) 55%, transparent) 0%, transparent 38%);
+  opacity: 0.6;
+}
+
+:root[data-reduce-transparency] {
+  --glass: var(--glass-solid);
+  --glass-strong: var(--glass-solid);
+  --panel: color-mix(in srgb, var(--glass-solid) 96%, var(--ink) 4%);
+}
+:root[data-reduce-transparency] .glass,
+:root[data-reduce-transparency] .glass-strong {
+  backdrop-filter: none;
+}
+:root[data-reduce-transparency] .glass::before,
+:root[data-reduce-transparency] .glass-strong::before {
+  display: none;
+}
+
+/* Springy press for anything that behaves like a button. */
+.press {
+  transition:
+    transform 260ms var(--ease-spring),
+    background-color 160ms,
+    border-color 160ms,
+    color 160ms,
+    box-shadow 200ms;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.95);
+  transition-duration: 90ms;
 }
 
 .glow {
   text-shadow:
-    0 0 3px color-mix(in srgb, currentColor 70%, transparent),
-    0 0 14px color-mix(in srgb, currentColor 45%, transparent);
+    0 0 3px color-mix(in srgb, currentColor 60%, transparent),
+    0 0 14px color-mix(in srgb, currentColor 35%, transparent);
 }
 
 .glow-box {
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--color-signal) 60%, transparent),
-    0 0 18px color-mix(in srgb, var(--color-signal) 35%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--signal) 60%, transparent),
+    var(--accent-glow);
 }
 
-.crt::after {
+/* Scanlines: console theme only, very faint, and switchable. */
+:root[data-theme="console"] .crt::after {
   content: "";
   pointer-events: none;
   position: fixed;
   inset: 0;
   z-index: 100;
-  background:
-    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.07) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 70%, rgb(0 0 0 / 0.28) 100%);
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.045) 0 1px, transparent 1px 3px);
 }
 
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--color-panel-raised) 0%,
-    var(--color-panel-hover) 50%,
-    var(--color-panel-raised) 100%
-  );
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--panel-raised) 0%, var(--panel-hover) 50%, var(--panel-raised) 100%);
   background-size: 200% 100%;
   animation: var(--animate-shimmer);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }
 
 .readme {
@@ -131,7 +374,7 @@ textarea {
 .readme h1,
 .readme h2,
 .readme h3 {
-  color: var(--color-signal);
+  color: var(--signal);
   margin: 1.2em 0 0.4em;
   font-weight: 700;
 }
@@ -142,7 +385,7 @@ textarea {
   font-size: 1.15em;
 }
 .readme a {
-  color: var(--color-phosphor);
+  color: var(--phosphor);
   text-decoration: underline;
 }
 .readme p,
@@ -152,7 +395,7 @@ textarea {
   margin: 0.5em 0;
 }
 .readme ul {
-  list-style: square;
+  list-style: disc;
   padding-left: 1.4em;
 }
 .readme ol {
@@ -160,22 +403,25 @@ textarea {
   padding-left: 1.4em;
 }
 .readme code {
-  background: var(--color-panel-raised);
+  background: var(--panel-raised);
+  border-radius: 6px;
   padding: 0 0.3em;
 }
 .readme pre {
-  background: var(--color-panel-raised);
+  background: var(--panel-raised);
+  border-radius: var(--radius-sm);
   padding: 0.6em;
   overflow-x: auto;
 }
 .readme img {
   max-width: 100%;
+  border-radius: var(--radius-sm);
 }
 .readme table {
   border-collapse: collapse;
 }
 .readme td,
 .readme th {
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--line);
   padding: 0.2em 0.5em;
 }

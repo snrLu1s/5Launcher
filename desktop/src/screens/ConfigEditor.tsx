@@ -1,3 +1,4 @@
+import { FileCog, FileWarning, House, Repeat2, RotateCcw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,7 @@ import { api } from "../api";
 import { syncApi } from "../api/sync";
 import type { ConfigEntry, ConfigMarks, Profile } from "../api/types";
 import { confirmAction } from "../components/Dialogs";
-import { Button, EmptyState, RowSkeletons, Skeleton } from "../components/ui";
+import { Button, EmptyState, Icon, RowSkeletons, Skeleton } from "../components/ui";
 import { errorText } from "../lib/errors";
 import { useUi } from "../stores/ui";
 
@@ -38,7 +39,7 @@ export function ConfigEditor({ profile }: { profile: Profile }) {
               key={file.path}
               onClick={() => openConfig(file.path)}
               title={file.path}
-              className={`block w-full truncate border-l-2 px-3 py-1.5 text-left text-xs transition-colors ${
+              className={`block w-full truncate rounded-[10px] border px-3 py-1.5 text-left text-xs transition-colors ${
                 file.path === configPath
                   ? "border-signal bg-signal/12 text-signal"
                   : "border-transparent text-ink-dim hover:bg-panel-hover hover:text-ink"
@@ -53,7 +54,7 @@ export function ConfigEditor({ profile }: { profile: Profile }) {
         {configPath ? (
           <ConfigForm key={configPath} profileId={profile.id} path={configPath} />
         ) : (
-          <EmptyState icon="[ .cfg ]" title={t("configs.pick")} hint={t("configs.pickHint")} />
+          <EmptyState icon={FileCog} title={t("configs.pick")} hint={t("configs.pickHint")} />
         )}
       </section>
     </div>
@@ -117,7 +118,7 @@ function ConfigForm({ profileId, path }: { profileId: string; path: string }) {
     );
   }
   if (file.isError) {
-    return <EmptyState icon="[ ! ]" title={errorText(file.error)} />;
+    return <EmptyState icon={FileWarning} title={errorText(file.error)} />;
   }
 
   const setValue = (section: string, entry: ConfigEntry, value: string) =>
@@ -137,10 +138,10 @@ function ConfigForm({ profileId, path }: { profileId: string; path: string }) {
           <Button
             size="sm"
             variant={fileLocal ? "phosphor" : "ghost"}
+            icon={House}
             title={t("configs.localFileHint")}
             onClick={() => setLocal(null, null, !fileLocal)}
           >
-            {fileLocal ? "⌂ " : ""}
             {t("configs.localFile")}
           </Button>
         )}
@@ -219,9 +220,9 @@ function EntryRow({
               title={local ? t("configs.keyLocal") : t("configs.keyShared")}
               aria-pressed={local}
               onClick={() => onLocal(!local)}
-              className={`px-1 transition-colors ${local ? "text-phosphor glow" : "text-ink-faint opacity-50 hover:text-ink hover:opacity-100"}`}
+              className={`press rounded-full p-1 ${local ? "text-phosphor glow" : "text-ink-faint opacity-60 hover:text-ink hover:opacity-100"}`}
             >
-              {local ? "⌂" : "⇄"}
+              <Icon icon={local ? House : Repeat2} size={15} />
             </button>
           )}
           {entry.default !== null && (
@@ -229,9 +230,9 @@ function EntryRow({
               title={t("configs.resetTo", { value: entry.default })}
               disabled={isDefault}
               onClick={() => onChange(entry.default!)}
-              className="px-1 text-ink-faint transition-colors hover:text-signal disabled:invisible"
+              className="press rounded-full p-1 text-ink-faint hover:text-signal disabled:invisible"
             >
-              ↺
+              <Icon icon={RotateCcw} size={15} />
             </button>
           )}
         </div>
@@ -253,7 +254,7 @@ function ValueInput({ entry, value, onChange }: { entry: ConfigEntry; value: str
         className={`relative h-6 w-12 border transition-colors ${on ? "border-phosphor bg-phosphor/20" : "border-line-bright bg-void"}`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-5 transition-all ${on ? "left-6 bg-phosphor shadow-[0_0_8px_rgb(92_255_143/0.7)]" : "left-0.5 bg-ink-faint"}`}
+          className={`absolute top-0.5 h-4 w-5 transition-all ${on ? "left-6 bg-phosphor shadow-[0_0_8px_color-mix(in_srgb,var(--phosphor)_65%,transparent)]" : "left-0.5 bg-ink-faint"}`}
         />
       </button>
     );

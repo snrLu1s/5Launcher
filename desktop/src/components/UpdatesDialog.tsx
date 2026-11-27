@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import { api } from "../api";
 import type { ModUpdate } from "../api/types";
 import { requestInstall } from "./InstallDialog";
 import { SafeHtml } from "./SafeHtml";
-import { Button, Modal, Skeleton } from "./ui";
+import { Button, Modal, Skeleton, Icon } from "./ui";
 
 const useUpdates = create<{ open: { profileId: string; updates: ModUpdate[] } | null; set: (open: { profileId: string; updates: ModUpdate[] } | null) => void }>(
   (set) => ({ open: null, set: (open) => set({ open }) }),
@@ -45,7 +46,7 @@ function UpdatesList({ profileId, updates, onClose }: { profileId: string; updat
 
   return (
     <Modal onClose={onClose} width={760}>
-      <h2 className="mb-1 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">{`> ${t("updates.title")}`}</h2>
+      <h2 className="mb-1 text-sm font-bold uppercase tracking-[0.25em] text-signal glow"><span className="term-only">{"> "}</span>{t("updates.title")}</h2>
       <p className="mb-4 text-xs text-ink-dim">{t("updates.hint")}</p>
       <div className="mb-2 flex gap-2">
         <Button size="sm" onClick={() => setSelected(new Set(updates.map((u) => u.id)))}>
@@ -57,12 +58,12 @@ function UpdatesList({ profileId, updates, onClose }: { profileId: string; updat
       </div>
       <div className="space-y-1">
         {updates.map((update) => (
-          <div key={update.id} className="border border-line">
+          <div key={update.id} className="glass-card rounded-[var(--radius-md)]">
             <div className="flex items-center gap-3 px-3 py-2">
               <input type="checkbox" className="accent-signal" checked={selected.has(update.id)} onChange={() => toggle(update.id)} />
               <span className="flex-1 truncate font-bold text-ink">{update.id}</span>
               <span className="text-xs text-ink-dim">{update.current}</span>
-              <span className="text-signal">→</span>
+              <Icon icon={ArrowRight} size={14} className="text-signal" />
               <span className="text-xs font-bold text-phosphor">{update.latest}</span>
               <Button size="sm" onClick={() => setExpanded(expanded === update.id ? null : update.id)}>
                 {expanded === update.id ? t("updates.hideChangelog") : t("updates.changelog")}

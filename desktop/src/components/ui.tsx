@@ -1,40 +1,79 @@
-import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { useEffect, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
 
 type Variant = "primary" | "outline" | "ghost" | "danger" | "phosphor";
 type Size = "sm" | "md";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "border-signal bg-signal text-void font-bold hover:bg-signal-bright hover:border-signal-bright hover:shadow-[0_0_18px_rgb(255_138_0/0.55)]",
-  outline: "border-signal/70 text-signal hover:bg-signal/15 hover:border-signal hover:shadow-[0_0_14px_rgb(255_138_0/0.3)]",
-  phosphor: "border-phosphor/60 text-phosphor hover:bg-phosphor/12 hover:border-phosphor hover:shadow-[0_0_14px_rgb(92_255_143/0.3)]",
-  ghost: "border-line-bright text-ink-dim hover:border-ink-dim hover:text-ink hover:bg-panel-hover",
-  danger: "border-alarm/70 text-alarm hover:bg-alarm hover:text-void hover:shadow-[0_0_14px_rgb(255_79_61/0.45)]",
+    "border-signal bg-signal text-on-signal font-semibold shadow-[var(--accent-glow)] hover:bg-signal-bright hover:border-signal-bright",
+  outline: "border-signal/60 bg-signal/8 text-signal hover:bg-signal/16 hover:border-signal",
+  phosphor: "border-phosphor/50 bg-phosphor/8 text-phosphor hover:bg-phosphor/16 hover:border-phosphor",
+  ghost: "border-line-bright bg-panel/60 text-ink-dim hover:border-ink-faint hover:text-ink hover:bg-panel-hover",
+  danger: "border-alarm/60 bg-alarm/8 text-alarm hover:bg-alarm hover:text-on-signal hover:border-alarm",
 };
 
 const SIZES: Record<Size, string> = {
-  sm: "px-2.5 py-1 text-[11px]",
-  md: "px-3.5 py-1.5 text-xs",
+  sm: "h-7 px-3 text-[11px]",
+  md: "h-9 px-4 text-xs",
 };
+
+/** One stroke width for every icon keeps the set looking like a single family. */
+export const ICON_STROKE = 1.75;
+
+export function Icon({ icon: Glyph, size = 16, className = "" }: { icon: LucideIcon; size?: number; className?: string }) {
+  return <Glyph size={size} strokeWidth={ICON_STROKE} className={`shrink-0 ${className}`} aria-hidden />;
+}
 
 export function Button({
   variant = "ghost",
   size = "md",
+  icon,
   className = "",
+  children,
   ...props
-}: ComponentProps<"button"> & { variant?: Variant; size?: Size }) {
+}: ComponentProps<"button"> & { variant?: Variant; size?: Size; icon?: LucideIcon }) {
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-1.5 border uppercase tracking-[0.16em] transition-all duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-35 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
-    />
+      className={`press inline-flex items-center justify-center gap-1.5 rounded-full border uppercase tracking-[0.12em] disabled:pointer-events-none disabled:opacity-35 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+    >
+      {icon && <Icon icon={icon} size={size === "sm" ? 13 : 15} />}
+      {children}
+    </button>
   );
 }
 
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.3em] text-signal glow">{`> ${children}`}</h2>;
+/** A square button that is only an icon; `label` is its tooltip and accessible name. */
+export function IconButton({
+  icon,
+  label,
+  variant = "ghost",
+  className = "",
+  ...props
+}: ComponentProps<"button"> & { icon: LucideIcon; label: string; variant?: Variant }) {
+  return (
+    <button
+      {...props}
+      title={label}
+      aria-label={label}
+      className={`press inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:pointer-events-none disabled:opacity-35 ${VARIANTS[variant]} ${className}`}
+    >
+      <Icon icon={icon} size={15} />
+    </button>
+  );
 }
 
+export function SectionTitle({ children, icon }: { children: ReactNode; icon?: LucideIcon }) {
+  return (
+    <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.25em] text-signal glow">
+      {icon ? <Icon icon={icon} size={15} /> : <span className="term-only">{">"}</span>}
+      {children}
+    </h2>
+  );
+}
+
+/** Translucent without blur, so it is safe in long lists; big surfaces use `.glass` instead. */
 export function Card({
   active = false,
   className = "",
@@ -43,18 +82,20 @@ export function Card({
   return (
     <div
       {...props}
-      className={`border transition-colors duration-150 ${
-        active ? "border-signal/70 bg-signal/10" : "border-line bg-panel hover:border-line-bright hover:bg-panel-raised"
+      className={`glass-card rounded-[var(--radius-lg)] transition-colors duration-200 ${
+        active ? "border-signal/60 bg-signal/10" : "hover:bg-panel-raised"
       } ${className}`}
     />
   );
 }
 
-export function EmptyState({ icon, title, hint, action }: { icon: string; title: string; hint?: string; action?: ReactNode }) {
+export function EmptyState({ icon, title, hint, action }: { icon: LucideIcon; title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="flex animate-enter flex-col items-center px-6 py-16 text-center">
-      <pre className="mb-4 text-2xl leading-none text-signal/80 glow">{icon}</pre>
-      <p className="text-base text-ink">{title}</p>
+      <div className="glass-card mb-5 flex h-16 w-16 items-center justify-center rounded-[var(--radius-lg)] text-signal">
+        <Icon icon={icon} size={28} className="glow" />
+      </div>
+      <p className="font-display text-base text-ink">{title}</p>
       {hint && <p className="mt-2 max-w-md text-sm text-ink-dim">{hint}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -69,8 +110,8 @@ export function RowSkeletons({ count = 6, icon = 44 }: { count?: number; icon?: 
   return (
     <div className="space-y-2">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="flex gap-3 border border-line/60 p-3">
-          <div style={{ width: icon, height: icon }} className="skeleton shrink-0" />
+        <div key={index} className="glass-card flex gap-3 rounded-[var(--radius-md)] p-3">
+          {icon > 0 && <div style={{ width: icon, height: icon }} className="skeleton shrink-0" />}
           <div className="flex-1 space-y-2 py-1">
             <Skeleton className="h-3 w-1/3" />
             <Skeleton className="h-2.5 w-2/3" />
@@ -84,12 +125,12 @@ export function RowSkeletons({ count = 6, icon = 44 }: { count?: number; icon?: 
 export function ProgressBar({ done, total }: { done: number; total: number }) {
   const percent = total > 0 ? Math.min(100, (done / total) * 100) : null;
   return (
-    <div className="h-2 w-full overflow-hidden border border-phosphor/40 bg-void">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-panel-raised">
       {percent === null ? (
-        <div className="skeleton h-full w-full opacity-70" />
+        <div className="skeleton h-full w-full rounded-full opacity-70" />
       ) : (
         <div
-          className="h-full bg-phosphor shadow-[0_0_10px_rgb(92_255_143/0.6)] transition-[width] duration-300"
+          className="h-full rounded-full bg-phosphor shadow-[0_0_10px_color-mix(in_srgb,var(--phosphor)_55%,transparent)] transition-[width] duration-300"
           style={{ width: `${percent}%` }}
         />
       )}
@@ -98,15 +139,17 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
 }
 
 export function Modal({ children, onClose, width = 560 }: { children: ReactNode; onClose: () => void; width?: number }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-void/75 backdrop-blur-[2px]"
-      onMouseDown={onClose}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
-    >
+    <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-void/45" onMouseDown={onClose}>
       <div
         role="dialog"
-        className="max-h-[80vh] animate-enter overflow-y-auto border border-signal/70 bg-panel p-6 shadow-[0_0_40px_rgb(255_138_0/0.18)]"
+        className="glass-strong max-h-[82vh] animate-pop overflow-y-auto rounded-[var(--radius-xl)] p-6"
         style={{ width }}
         onMouseDown={(event) => event.stopPropagation()}
       >
@@ -116,21 +159,78 @@ export function Modal({ children, onClose, width = 560 }: { children: ReactNode;
   );
 }
 
+/** Dialog heading: the terminal prompt only shows in the console theme. */
+export function DialogTitle({ children, tone = "signal", icon }: { children: ReactNode; tone?: "signal" | "alarm"; icon?: LucideIcon }) {
+  return (
+    <h2 className={`mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] ${tone === "alarm" ? "text-alarm" : "text-signal glow"}`}>
+      {icon ? <Icon icon={icon} size={17} /> : <span className="term-only">{">"}</span>}
+      <span>{children}</span>
+    </h2>
+  );
+}
+
 export function ModIcon({ src, size = 40 }: { src: string; size?: number }) {
+  const radius = Math.round(size / 4.5);
   if (!src) {
-    return <div className="shrink-0 border border-line bg-panel-raised" style={{ width: size, height: size }} />;
+    return <div className="shrink-0 border border-line bg-panel-raised" style={{ width: size, height: size, borderRadius: radius }} />;
   }
   return (
-    <img src={src} alt="" loading="lazy" className="shrink-0 border border-line bg-panel-raised" style={{ width: size, height: size }} />
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      className="shrink-0 border border-line bg-panel-raised object-cover"
+      style={{ width: size, height: size, borderRadius: radius }}
+    />
   );
 }
 
 export function Tag({ tone, children }: { tone: "signal" | "phosphor" | "alarm" | "dim"; children: ReactNode }) {
   const tones = {
-    signal: "border-signal/50 text-signal bg-signal/10",
-    phosphor: "border-phosphor/50 text-phosphor bg-phosphor/10",
-    alarm: "border-alarm/50 text-alarm bg-alarm/10",
-    dim: "border-line-bright text-ink-dim",
+    signal: "border-signal/40 text-signal bg-signal/12",
+    phosphor: "border-phosphor/40 text-phosphor bg-phosphor/12",
+    alarm: "border-alarm/40 text-alarm bg-alarm/12",
+    dim: "border-line-bright text-ink-dim bg-panel/60",
   };
-  return <span className={`border px-1.5 text-[10px] uppercase tracking-wider ${tones[tone]}`}>{children}</span>;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-px text-[10px] uppercase tracking-wider ${tones[tone]}`}>{children}</span>
+  );
+}
+
+/** iOS-style switch with a label and an optional hint under it. */
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 py-1.5">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`press relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-300 ${
+          checked ? "border-signal bg-signal" : "border-line-bright bg-panel-raised"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_4px_rgb(0_0_0/0.35)] transition-[left] duration-300 ease-[var(--ease-spring)] ${
+            checked ? "left-[22px]" : "left-0.5"
+          }`}
+        />
+      </button>
+      <button type="button" className="min-w-0 text-left" onClick={() => onChange(!checked)}>
+        <span className="block text-sm text-ink">{label}</span>
+        {hint && <span className="block text-xs text-ink-dim">{hint}</span>}
+      </button>
+    </div>
+  );
 }

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cancelJob, useJobs } from "../lib/jobs";
 import { formatBytes } from "../lib/format";
@@ -11,7 +12,7 @@ export function JobBar() {
   }
 
   return (
-    <div className="animate-enter border-t border-signal/40 bg-panel px-4 py-2 shadow-[0_-6px_20px_rgb(0_0_0/0.35)]">
+    <div className="glass animate-pop rounded-[var(--radius-lg)] px-4 py-2">
       {jobs.map((job) => {
         const progress = job.progress;
         const isBytes = progress?.stage === "download" && progress.detail !== null;
@@ -30,7 +31,9 @@ export function JobBar() {
               <ProgressBar done={progress?.done ?? 0} total={progress?.total ?? 0} />
             </div>
             <div className="w-36 text-right text-xs text-ink-dim">{counter}</div>
-            <Button size="sm" variant="danger" onClick={() => cancelJob(job.id)}>{t("job.cancel")}</Button>
+            <Button size="sm" variant="danger" icon={X} onClick={() => cancelJob(job.id)}>
+              {t("job.cancel")}
+            </Button>
           </div>
         );
       })}

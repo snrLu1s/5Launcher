@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
@@ -11,7 +12,7 @@ import { runJob } from "../lib/jobs";
 import { afterSync, useSyncUi } from "../lib/sync";
 import { useUi } from "../stores/ui";
 import { DiffList } from "./DiffView";
-import { Button, Modal } from "./ui";
+import { Button, Modal, Icon } from "./ui";
 
 export function SyncNoticeDialog() {
   const { t } = useTranslation();
@@ -37,7 +38,7 @@ export function SyncNoticeDialog() {
   return (
     <Modal onClose={() => setNotice(null)} width={600}>
       <h2 className="mb-2 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">
-        {`> ${notice.kind === "applied" ? t("group.updatedTitle", { name: notice.groupName }) : t("group.availableTitle", { name: notice.groupName })}`}
+        <span className="term-only">{"> "}</span>{notice.kind === "applied" ? t("group.updatedTitle", { name: notice.groupName }) : t("group.availableTitle", { name: notice.groupName })}
       </h2>
       <p className="mb-4 text-xs text-ink-dim">
         {t("group.revisionBy", { rev: remote.rev, author: remote.author, when: formatDateTime(remote.createdAt) })}
@@ -149,7 +150,7 @@ export function PreflightDialog() {
 
   return (
     <Modal onClose={() => set(null)} width={600}>
-      <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">{`> ${t("preflight.title")}`}</h2>
+      <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.25em] text-signal glow"><span className="term-only">{"> "}</span>{t("preflight.title")}</h2>
       {!preflight.status.upToDate && (
         <div className="mb-4 border border-signal/50 bg-signal/10 p-3">
           <p className="mb-2 text-sm text-ink">{t("preflight.mineDiffers", { name: preflight.groupName })}</p>
@@ -160,7 +161,7 @@ export function PreflightDialog() {
         <div className="border border-alarm/50 bg-alarm/10 p-3">
           <p className="mb-2 text-sm text-ink">{t("preflight.friendsDiffer")}</p>
           <ul className="space-y-1 text-sm text-alarm">
-            {outdated.flatMap((member) => describe(member).map((line) => <li key={member.userId + line}>› {line}</li>))}
+            {outdated.flatMap((member) => describe(member).map((line) => <li key={member.userId + line} className="flex items-center gap-1.5"><Icon icon={ChevronRight} size={13} />{line}</li>))}
           </ul>
         </div>
       )}

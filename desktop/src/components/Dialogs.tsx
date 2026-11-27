@@ -1,7 +1,8 @@
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import { Button, Modal } from "./ui";
+import { Button, DialogTitle, Modal } from "./ui";
 
 type Dialog =
   | { kind: "confirm"; title: string; message: string; confirmLabel: string; danger: boolean; resolve: (ok: boolean) => void }
@@ -48,9 +49,9 @@ function ConfirmDialog({
 
   return (
     <Modal onClose={() => onFinish(false)} width={460}>
-      <h2 className={`mb-3 text-sm font-bold uppercase tracking-[0.25em] glow ${dialog.danger ? "text-alarm" : "text-signal"}`}>
-        {`${dialog.danger ? "!" : ">"} ${dialog.title}`}
-      </h2>
+      <DialogTitle tone={dialog.danger ? "alarm" : "signal"} icon={dialog.danger ? TriangleAlert : undefined}>
+        {dialog.title}
+      </DialogTitle>
       <p className="text-sm leading-relaxed text-ink">{dialog.message}</p>
       <div className="mt-6 flex justify-end gap-2">
         <Button ref={cancelRef} onClick={() => onFinish(false)}>
@@ -74,7 +75,7 @@ function CodeDialog({ title, code, onClose }: { title: string; code: string; onC
 
   return (
     <Modal onClose={onClose} width={520}>
-      <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">{`> ${title}`}</h2>
+      <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.25em] text-signal glow"><span className="term-only">{"> "}</span>{title}</h2>
       <p className="mb-3 text-xs text-ink-dim">{t("dialogs.codeHint")}</p>
       <code className="block select-all border border-phosphor/50 bg-void px-3 py-3 text-center text-base text-phosphor glow">
         {code}

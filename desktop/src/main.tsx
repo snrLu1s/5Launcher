@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./i18n";
 import "./index.css";
+import { useThemeSync } from "./lib/theme";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { DropZone } from "./components/DropZone";
 import { ImportDialog } from "./components/ImportDialog";
@@ -44,7 +45,8 @@ document.addEventListener("contextmenu", (event) => {
 });
 
 function App() {
-  const { screen, scanlines } = useUi();
+  const { screen, scanlines, theme } = useUi();
+  useThemeSync();
   useBackgroundListingRefresh();
   useSyncBackground();
   useGameWatch();
@@ -53,11 +55,11 @@ function App() {
   const Current = SCREENS[screen];
 
   return (
-    <div className={`flex h-full ${scanlines ? "crt" : ""}`}>
+    <div className={`flex h-full gap-2.5 p-2.5 ${scanlines && theme === "console" ? "crt" : ""}`}>
       <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col gap-2.5">
         <Header />
-        <div key={screen} className="min-h-0 flex-1 animate-enter overflow-y-auto">
+        <div key={screen} className="min-h-0 flex-1 animate-enter overflow-y-auto rounded-[var(--radius-xl)]">
           <Current />
         </div>
         <JobBar />

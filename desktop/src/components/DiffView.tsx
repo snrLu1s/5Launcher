@@ -1,5 +1,7 @@
+import { ArrowUpCircle, Minus, Plus, Power, PowerOff, Settings2, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LockDiff } from "../api/types";
+import { Icon } from "./ui";
 
 export function DiffSummary({ diff, configChanges }: { diff: LockDiff; configChanges: string[] }) {
   const { t } = useTranslation();
@@ -15,23 +17,24 @@ export function DiffSummary({ diff, configChanges }: { diff: LockDiff; configCha
 
 export function DiffList({ diff, configChanges }: { diff: LockDiff; configChanges: string[] }) {
   const { t } = useTranslation();
-  const rows: { marker: string; tone: string; text: string }[] = [
-    ...diff.added.map((m) => ({ marker: "+", tone: "text-phosphor", text: `${m.id} ${m.version}` })),
-    ...diff.updated.map((c) => ({ marker: "~", tone: "text-signal", text: `${c.id} ${c.from} → ${c.to}` })),
+  const rows: { marker: LucideIcon; tone: string; text: string }[] = [
+    ...diff.added.map((m) => ({ marker: Plus, tone: "text-phosphor", text: `${m.id} ${m.version}` })),
+    ...diff.updated.map((c) => ({ marker: ArrowUpCircle, tone: "text-signal", text: `${c.id} ${c.from} → ${c.to}` })),
     ...diff.toggled.map((c) => ({
-      marker: c.enabled ? "●" : "○",
+      marker: c.enabled ? Power : PowerOff,
       tone: "text-ink-dim",
       text: `${c.id} ${c.enabled ? t("mods.enabled") : t("mods.disabled")}`,
     })),
-    ...diff.removed.map((m) => ({ marker: "−", tone: "text-alarm", text: `${m.id} ${m.version}` })),
-    ...configChanges.map((path) => ({ marker: "⚙", tone: "text-ink-dim", text: path })),
+    ...diff.removed.map((m) => ({ marker: Minus, tone: "text-alarm", text: `${m.id} ${m.version}` })),
+    ...configChanges.map((path) => ({ marker: Settings2, tone: "text-ink-dim", text: path })),
   ];
   if (rows.length === 0) return <p className="text-sm text-ink-dim">{t("diff.nothing")}</p>;
   return (
-    <ul className="max-h-64 space-y-0.5 overflow-y-auto border border-line bg-void/60 p-2 text-sm">
+    <ul className="max-h-64 space-y-1 overflow-y-auto rounded-[var(--radius-md)] border border-line bg-panel/50 p-2.5 text-sm">
       {rows.map((row, index) => (
-        <li key={index} className={row.tone}>
-          {row.marker} {row.text}
+        <li key={index} className={`flex items-center gap-2 ${row.tone}`}>
+          <Icon icon={row.marker} size={14} />
+          <span className="min-w-0 break-all">{row.text}</span>
         </li>
       ))}
     </ul>

@@ -2,12 +2,15 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type Screen = "mods" | "browse" | "group" | "settings" | "logs";
+export type Theme = "console" | "white" | "black";
 export type ProfileTab = "mods" | "configs" | "snapshots";
 
 interface UiState {
   screen: Screen;
   profileId: string | null;
   scanlines: boolean;
+  theme: Theme;
+  reduceTransparency: boolean;
   discord: boolean;
   toast: string | null;
   renamingProfileId: string | null;
@@ -19,6 +22,8 @@ interface UiState {
   setScreen: (screen: Screen) => void;
   setProfileId: (id: string | null) => void;
   setScanlines: (enabled: boolean) => void;
+  setTheme: (theme: Theme) => void;
+  setReduceTransparency: (enabled: boolean) => void;
   setDiscord: (enabled: boolean) => void;
   showToast: (message: string | null) => void;
 }
@@ -29,6 +34,8 @@ export const useUi = create<UiState>()(
       screen: "mods",
       profileId: null,
       scanlines: true,
+      theme: "console",
+      reduceTransparency: false,
       discord: true,
       toast: null,
       renamingProfileId: null,
@@ -40,9 +47,17 @@ export const useUi = create<UiState>()(
       setScreen: (screen) => set({ screen }),
       setProfileId: (profileId) => set({ profileId, configPath: null }),
       setScanlines: (scanlines) => set({ scanlines }),
+      setTheme: (theme) => set({ theme }),
+      setReduceTransparency: (reduceTransparency) => set({ reduceTransparency }),
       setDiscord: (discord) => set({ discord }),
       showToast: (toast) => set({ toast }),
     }),
-    { name: "ui", partialize: (state) => ({ scanlines: state.scanlines, discord: state.discord, profileId: state.profileId }) },
+    { name: "ui", partialize: (state) => ({
+        scanlines: state.scanlines,
+        discord: state.discord,
+        theme: state.theme,
+        reduceTransparency: state.reduceTransparency,
+        profileId: state.profileId,
+      }) },
   ),
 );

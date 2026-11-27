@@ -13,6 +13,7 @@ mod paths;
 mod profiles;
 mod sync;
 mod thunderstore;
+mod window;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -107,6 +108,7 @@ pub fn run() {
             app.manage(Arc::clone(&state.game_watch));
             app.manage(state);
             app.manage(discord::Discord::default());
+            window::create_main(app)?;
             app.manage(links::LaunchLink(std::sync::Mutex::new(links::find(std::env::args()))));
             // Installers register the scheme; this covers dev builds and portable copies.
             #[cfg(any(windows, target_os = "linux"))]
@@ -121,6 +123,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             links::take_launch_link,
+            window::window_vibrancy,
+            window::set_window_look,
             game::game_info,
             game::watch::game_state,
             crash::analyze_crash,

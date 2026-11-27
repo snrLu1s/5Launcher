@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
@@ -8,7 +9,7 @@ import i18n from "../i18n";
 import { useGame } from "../lib/game";
 import { useFindingText } from "../screens/LogsScreen";
 import { useUi } from "../stores/ui";
-import { Button, Modal, ProgressBar } from "./ui";
+import { Button, Modal, ProgressBar, Icon } from "./ui";
 
 export function CrashNoticeDialog() {
   const { t } = useTranslation();
@@ -26,12 +27,13 @@ export function CrashNoticeDialog() {
 
   return (
     <Modal onClose={() => setCrash(null)} width={600}>
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-[0.25em] text-alarm">{`> ${t("crash.noticeTitle")}`}</h2>
+      <h2 className="mb-2 text-sm font-bold uppercase tracking-[0.25em] text-alarm"><span className="term-only">{"> "}</span>{t("crash.noticeTitle")}</h2>
       <p className="mb-3 text-xs text-ink-dim">{t("crash.noticeHint", { count: errors.length })}</p>
       <ul className="space-y-1 border border-line bg-void/60 p-2 text-sm text-alarm">
         {errors.slice(0, 4).map((finding) => (
           <li key={finding.line} className="break-words">
-            › {findingText(finding)}
+            <Icon icon={ChevronRight} size={13} className="mr-1 inline" />
+            {findingText(finding)}
           </li>
         ))}
       </ul>
@@ -106,7 +108,7 @@ export function UpdateDialog() {
   const percent = download?.total ? Math.round((download.done / download.total) * 100) : 0;
   return (
     <Modal onClose={() => !busy && useUpdater.setState({ update: null })} width={560}>
-      <h2 className="mb-1 text-sm font-bold uppercase tracking-[0.25em] text-signal glow">{`> ${t("update.title", { version: update.version })}`}</h2>
+      <h2 className="mb-1 text-sm font-bold uppercase tracking-[0.25em] text-signal glow"><span className="term-only">{"> "}</span>{t("update.title", { version: update.version })}</h2>
       <p className="mb-4 text-xs text-ink-dim">{t("update.current", { version: current })}</p>
       {update.body && (
         <pre className="mb-4 max-h-56 overflow-y-auto whitespace-pre-wrap border border-line bg-void/60 p-3 font-[inherit] text-xs text-ink">{update.body}</pre>

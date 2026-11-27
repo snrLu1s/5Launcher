@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck, FileClock, FileText, FolderOpen, ClipboardCopy, RefreshCw, TriangleAlert, UserRound, PowerOff, ChevronDown } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { api } from "../api";
 import { systemApi } from "../api/system";
 import type { Finding } from "../api/types";
 import { useProfiles } from "../components/Sidebar";
-import { Button, Card, EmptyState, RowSkeletons, Tag } from "../components/ui";
+import { Button, Card, EmptyState, Icon, RowSkeletons, Tag } from "../components/ui";
 import { copyText, refreshProfiles } from "../lib/actions";
 import { errorText } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
@@ -45,24 +46,24 @@ export function LogsScreen() {
           {t("crash.title")}
           {profile && <span className="ml-3 text-base text-ink-dim">{profile.name}</span>}
         </h1>
-        <Button size="sm" disabled={!profileId || report.isFetching} onClick={() => report.refetch()}>
-          ↻ {t("crash.refresh")}
+        <Button size="sm" icon={RefreshCw} disabled={!profileId || report.isFetching} onClick={() => report.refetch()}>
+          {t("crash.refresh")}
         </Button>
-        <Button size="sm" disabled={!data?.exists} onClick={() => data && openPath(data.logPath).catch((e) => showToast(errorText(e)))}>
+        <Button size="sm" icon={FileText} disabled={!data?.exists} onClick={() => data && openPath(data.logPath).catch((e) => showToast(errorText(e)))}>
           {t("crash.openLog")}
         </Button>
-        <Button size="sm" disabled={!data?.findings.length} onClick={copyReport}>
+        <Button size="sm" icon={ClipboardCopy} disabled={!data?.findings.length} onClick={copyReport}>
           {t("crash.copyReport")}
         </Button>
-        <Button size="sm" onClick={openLauncherLogs}>
+        <Button size="sm" icon={FolderOpen} onClick={openLauncherLogs}>
           {t("logs.launcherLogs")}
         </Button>
       </div>
 
-      {!profileId && <EmptyState icon="[ LOG ]" title={t("crash.pickProfile")} />}
+      {!profileId && <EmptyState icon={UserRound} title={t("crash.pickProfile")} />}
       {report.isPending && profileId && <RowSkeletons count={3} icon={0} />}
-      {report.isError && <EmptyState icon="[ ! ]" title={errorText(report.error)} />}
-      {data && !data.exists && <EmptyState icon="[ LOG ]" title={t("crash.noLog")} hint={t("crash.noLogHint")} />}
+      {report.isError && <EmptyState icon={CircleAlert} title={errorText(report.error)} />}
+      {data && !data.exists && <EmptyState icon={FileClock} title={t("crash.noLog")} hint={t("crash.noLogHint")} />}
       {data?.exists && (
         <>
           <p className="text-xs text-ink-dim">
@@ -70,7 +71,7 @@ export function LogsScreen() {
             {data.playerLogPath && <span className="ml-2 text-ink-faint">+ Player.log</span>}
           </p>
           {data.findings.length === 0 ? (
-            <EmptyState icon="[ OK ]" title={t("crash.clean")} hint={t("crash.cleanHint")} />
+            <EmptyState icon={CircleCheck} title={t("crash.clean")} hint={t("crash.cleanHint")} />
           ) : (
             <div className="space-y-2">
               {data.findings.map((finding) => (
@@ -108,7 +109,10 @@ function FindingCard({ profileId, finding }: { profileId: string; finding: Findi
   return (
     <Card className={`border-l-2 px-4 py-3 ${error ? "border-l-alarm" : "border-l-signal"}`}>
       <div className="flex items-start gap-3">
-        <Tag tone={error ? "alarm" : "signal"}>{t(`crash.severity.${finding.severity}`)}</Tag>
+        <Tag tone={error ? "alarm" : "signal"}>
+          <Icon icon={error ? CircleAlert : TriangleAlert} size={11} />
+          {t(`crash.severity.${finding.severity}`)}
+        </Tag>
         <div className="min-w-0 flex-1">
           <div className="break-words text-ink">
             {findingText(finding)}
@@ -123,12 +127,13 @@ function FindingCard({ profileId, finding }: { profileId: string; finding: Findi
         </div>
         <div className="flex shrink-0 gap-2">
           {culprit?.enabled && !culprit.isLoader && (
-            <Button size="sm" variant="danger" onClick={disable}>
+            <Button size="sm" variant="danger" icon={PowerOff} onClick={disable}>
               {t("crash.disableMod")}
             </Button>
           )}
           <Button size="sm" onClick={() => setOpen(!open)}>
             {open ? t("crash.hideLog") : t("crash.showLog")}
+            <Icon icon={ChevronDown} size={13} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
           </Button>
         </div>
       </div>

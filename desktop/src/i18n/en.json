@@ -224,7 +224,7 @@
     "doorstopAbsent": "not installed",
     "removeDoorstop": "Remove Doorstop from the game folder",
     "interface": "Interface",
-    "scanlines": "CRT effect (scanlines)",
+    "scanlines": "Scanlines",
     "language": "Language",
     "discord": "Show status in Discord",
     "discordHint": "Profile, mod count and play time in your Discord status. Works while Discord is running; nothing is sent anywhere else.",
@@ -240,7 +240,14 @@
     "cleaned": "Freed {{size}}",
     "updates": "Launcher updates",
     "version": "Version {{version}}",
-    "checkUpdates": "Check for updates"
+    "checkUpdates": "Check for updates",
+    "themes": {
+      "console": "Console",
+      "white": "White",
+      "black": "Black"
+    },
+    "reduceTransparency": "Reduce transparency",
+    "reduceTransparencyHint": "Panels become solid, without blur. Faster on low-end PCs and easier to read."
   },
   "errors": {
     "game_not_found": "Lethal Company was not found. Set the game folder in settings.",

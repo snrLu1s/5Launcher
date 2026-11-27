@@ -1,4 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowUpCircle,
+  ChevronDown,
+  Copy,
+  CircleAlert,
+  ExternalLink,
+  FolderOpen,
+  History,
+  Layers,
+  ListOrdered,
+  PackageOpen,
+  Pencil,
+  Power,
+  PowerOff,
+  Search,
+  Settings2,
+  SlidersHorizontal,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
@@ -6,7 +26,8 @@ import type { Profile, ProfileIssue, ProfileMod, Side } from "../api/types";
 import { contextMenuHandler, type MenuItem, useContextMenu } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
 import { useProfileMenu, useProfiles } from "../components/Sidebar";
-import { Button, Card, EmptyState, ModIcon, RowSkeletons, Tag } from "../components/ui";
+import { Segmented } from "../components/Segmented";
+import { Button, Card, EmptyState, Icon, IconButton, ModIcon, RowSkeletons, Tag } from "../components/ui";
 import { openUpdates } from "../components/UpdatesDialog";
 import { fetchPackage, modActions, profileActions, refreshProfiles } from "../lib/actions";
 import { errorText } from "../lib/errors";
@@ -15,7 +36,11 @@ import { ConfigEditor } from "./ConfigEditor";
 import { SnapshotsView } from "./SnapshotsView";
 
 const VERSION_MENU_LIMIT = 15;
-const TABS: ProfileTab[] = ["mods", "configs", "snapshots"];
+const TABS: { value: ProfileTab; icon: typeof Layers }[] = [
+  { value: "mods", icon: Layers },
+  { value: "configs", icon: SlidersHorizontal },
+  { value: "snapshots", icon: History },
+];
 
 export function ModsScreen() {
   const { t } = useTranslation();
@@ -29,25 +54,20 @@ export function ModsScreen() {
         <RowSkeletons count={4} />
       </div>
     ) : (
-      <EmptyState icon="[ ? ]" title={t("mods.noProfile")} hint={t("mods.noProfileHint")} />
+      <EmptyState icon={UserRound} title={t("mods.noProfile")} hint={t("mods.noProfileHint")} />
     );
   }
 
   return (
     <div className="flex h-full animate-enter flex-col">
       <ProfileHeader profile={profile} />
-      <div className="flex gap-1 border-b border-line px-6">
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setProfileTab(tab)}
-            className={`-mb-px border-b-2 px-4 py-2 text-xs font-bold uppercase tracking-widest transition-colors ${
-              profileTab === tab ? "border-signal text-signal glow" : "border-transparent text-ink-dim hover:text-ink"
-            }`}
-          >
-            {t(`profileTabs.${tab}`)}
-          </button>
-        ))}
+      <div className="px-6 pb-1">
+        <Segmented
+          size="sm"
+          items={TABS.map(({ value, icon }) => ({ value, icon, label: t(`profileTabs.${value}`) }))}
+          value={profileTab}
+          onChange={setProfileTab}
+        />
       </div>
       <div key={profileTab} className="min-h-0 flex-1 animate-enter overflow-y-auto">
         {profileTab === "mods" && <ModList profile={profile} />}
@@ -75,7 +95,7 @@ function ModList({ profile }: { profile: Profile }) {
     <div className="space-y-2 px-6 py-5">
       {updates.length > 0 && (
         <Card className="flex items-center gap-3 border-signal/60 bg-signal/10 px-4 py-3">
-          <span className="text-lg text-signal glow">↑</span>
+          <Icon icon={ArrowUpCircle} size={20} className="text-signal glow" />
           <span className="flex-1 text-sm text-ink">{t("updates.available", { count: updates.length })}</span>
           <Button size="sm" variant="primary" onClick={() => openUpdates(profile.id, updates)}>
             {t("updates.review")}
@@ -97,11 +117,11 @@ function ModList({ profile }: { profile: Profile }) {
       ))}
       {mods.isSuccess && regular.length === 0 && loader.length > 0 && (
         <EmptyState
-          icon={"┌─────┐\n│ 0/0 │\n└─────┘"}
+          icon={PackageOpen}
           title={t("mods.empty")}
           hint={t("mods.emptyHint")}
           action={
-            <Button variant="primary" onClick={() => setScreen("browse")}>
+            <Button variant="primary" icon={Search} onClick={() => setScreen("browse")}>
               {t("mods.findMods")}
             </Button>
           }
@@ -145,15 +165,15 @@ function IssuesPanel({ issues }: { issues: ProfileIssue[] }) {
   return (
     <Card className="border-alarm/50 bg-alarm/8 px-4 py-3">
       <button className="flex w-full items-center gap-3 text-left" onClick={() => setOpen(!open)}>
-        <span className="text-lg text-alarm glow">!</span>
+        <Icon icon={CircleAlert} size={20} className="text-alarm glow" />
         <span className="flex-1 text-sm text-ink">{t("issues.found", { count: issues.length })}</span>
-        <span className="text-xs text-ink-dim">{open ? "▴" : "▾"}</span>
+        <Icon icon={ChevronDown} size={16} className={`text-ink-dim transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <ul className="mt-2 space-y-1 border-t border-alarm/30 pt-2 text-xs text-ink">
           {issues.map((issue, index) => (
             <li key={index} className="flex gap-2">
-              <span className="text-alarm">›</span>
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-alarm" />
               {issueText(issue)}
             </li>
           ))}
@@ -170,7 +190,7 @@ function ProfileHeader({ profile }: { profile: Profile }) {
   const setRenamingProfileId = useUi((state) => state.setRenamingProfileId);
 
   return (
-    <div className="border-b border-line bg-panel/50 px-6 py-4" onContextMenu={contextMenuHandler(() => profileMenu(profile))}>
+    <div className="px-6 pb-3 pt-5" onContextMenu={contextMenuHandler(() => profileMenu(profile))}>
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold text-signal glow">{profile.name}</h1>
@@ -181,16 +201,16 @@ function ProfileHeader({ profile }: { profile: Profile }) {
             </span>
           </div>
         </div>
-        <Button size="sm" onClick={() => setRenamingProfileId(profile.id)}>
+        <Button size="sm" icon={Pencil} onClick={() => setRenamingProfileId(profile.id)}>
           {t("profiles.rename")}
         </Button>
-        <Button size="sm" onClick={() => profileActions.clone(profile, queryClient)}>
+        <Button size="sm" icon={Copy} onClick={() => profileActions.clone(profile, queryClient)}>
           {t("profiles.clone")}
         </Button>
-        <Button size="sm" onClick={() => profileActions.openFolder(profile)}>
+        <Button size="sm" icon={FolderOpen} onClick={() => profileActions.openFolder(profile)}>
           {t("mods.openFolder")}
         </Button>
-        <Button size="sm" variant="danger" onClick={() => profileActions.remove(profile, queryClient)}>
+        <Button size="sm" variant="danger" icon={Trash2} onClick={() => profileActions.remove(profile, queryClient)}>
           {t("profiles.delete")}
         </Button>
       </div>
@@ -225,13 +245,14 @@ function useModMenu(profile: Profile) {
   return async (mod: ProfileMod, latest: string | undefined): Promise<MenuItem[]> => {
     const details = await fetchPackage(queryClient, mod.id);
     const versions: MenuItem[] = (details?.versions ?? []).slice(0, VERSION_MENU_LIMIT).map((version) => ({
-      label: version.version === mod.version ? `${version.version}  ✓` : version.version,
+      label: version.version,
+      checked: version.version === mod.version,
       disabled: version.version === mod.version,
       onSelect: () => modActions.installVersion(profile.id, mod.id, version.version),
     }));
     const update: MenuItem = {
       label: latest ? t("mods.updateTo", { version: latest }) : t("mods.update"),
-      icon: "↑",
+      icon: ArrowUpCircle,
       disabled: !latest,
       onSelect: () => latest && modActions.installVersion(profile.id, mod.id, latest),
     };
@@ -239,33 +260,33 @@ function useModMenu(profile: Profile) {
     if (mod.isLoader) {
       return [
         update,
-        { label: t("mods.chooseVersion"), icon: "≡", disabled: versions.length === 0, children: versions },
-        { label: t("browse.openOnSite"), icon: "↗", onSelect: () => modActions.openOnSite(mod.packageUrl) },
+        { label: t("mods.chooseVersion"), icon: ListOrdered, disabled: versions.length === 0, children: versions },
+        { label: t("browse.openOnSite"), icon: ExternalLink, onSelect: () => modActions.openOnSite(mod.packageUrl) },
       ];
     }
     const sideItem = (side: Side | null, label: string): MenuItem => {
       const current = side === null ? !mod.sideOverridden : mod.sideOverridden && mod.side === side;
-      return { label: current ? `${label}  ✓` : label, onSelect: () => setSide(mod, side) };
+      return { label, checked: current, onSelect: () => setSide(mod, side) };
     };
     return [
       {
         label: mod.enabled ? t("mods.disable") : t("mods.enable"),
-        icon: mod.enabled ? "○" : "●",
+        icon: mod.enabled ? PowerOff : Power,
         onSelect: () => modActions.toggle(profile.id, mod, queryClient),
       },
       update,
-      { label: t("mods.chooseVersion"), icon: "≡", disabled: versions.length === 0, children: versions },
+      { label: t("mods.chooseVersion"), icon: ListOrdered, disabled: versions.length === 0, children: versions },
       {
         label: t("sides.menu"),
-        icon: "⇄",
+        icon: UserRound,
         children: [sideItem(null, t("sides.auto")), sideItem("all", t("sides.all")), sideItem("client", t("sides.client"))],
       },
       { separator: true },
-      { label: t("browse.openOnSite"), icon: "↗", disabled: !mod.packageUrl, onSelect: () => modActions.openOnSite(mod.packageUrl) },
-      { label: t("mods.openModFolder"), icon: "▤", onSelect: () => modActions.openFolder(profile.id, mod) },
-      { label: t("mods.openConfig"), icon: "⚙", onSelect: () => openModConfig(mod) },
+      { label: t("browse.openOnSite"), icon: ExternalLink, disabled: !mod.packageUrl, onSelect: () => modActions.openOnSite(mod.packageUrl) },
+      { label: t("mods.openModFolder"), icon: FolderOpen, onSelect: () => modActions.openFolder(profile.id, mod) },
+      { label: t("mods.openConfig"), icon: Settings2, onSelect: () => openModConfig(mod) },
       { separator: true },
-      { label: t("mods.remove"), icon: "✕", danger: true, onSelect: () => modActions.remove(profile.id, mod, queryClient) },
+      { label: t("mods.remove"), icon: Trash2, danger: true, onSelect: () => modActions.remove(profile.id, mod, queryClient) },
     ];
   };
 }
@@ -316,15 +337,18 @@ function ModRow({
           {latest && <Tag tone="signal">{t("mods.updateAvailable", { version: latest })}</Tag>}
           {problems.length > 0 && (
             <span title={problems.map(issueText).join("\n")}>
-              <Tag tone="alarm">! {problems.length}</Tag>
+              <Tag tone="alarm">
+                <Icon icon={CircleAlert} size={11} />
+                {problems.length}
+              </Tag>
             </span>
           )}
         </div>
         <div className="mt-0.5 truncate text-xs text-ink-dim">{mod.description}</div>
       </div>
       {latest && (
-        <Button size="sm" variant="outline" onClick={() => modActions.installVersion(profile.id, mod.id, latest)}>
-          ↑ {latest}
+        <Button size="sm" variant="outline" icon={ArrowUpCircle} onClick={() => modActions.installVersion(profile.id, mod.id, latest)}>
+          {latest}
         </Button>
       )}
       {!mod.isLoader && (
@@ -332,20 +356,19 @@ function ModRow({
           <Button
             size="sm"
             variant={mod.enabled ? "phosphor" : "ghost"}
-            className="w-16"
+            icon={mod.enabled ? Power : PowerOff}
+            className="min-w-20"
             onClick={() => modActions.toggle(profile.id, mod, queryClient)}
           >
             {mod.enabled ? t("mods.enabled") : t("mods.disabled")}
           </Button>
-          <Button
-            size="sm"
+          <IconButton
             variant="danger"
+            icon={Trash2}
+            label={t("mods.remove")}
             className="opacity-60 group-hover:opacity-100"
-            title={t("mods.remove")}
             onClick={() => modActions.remove(profile.id, mod, queryClient)}
-          >
-            ✕
-          </Button>
+          />
         </>
       )}
     </Card>

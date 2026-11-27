@@ -1,3 +1,20 @@
+import {
+  Download,
+  Eraser,
+  FolderSearch,
+  Gamepad2,
+  HardDrive,
+  Languages,
+  MessageCircle,
+  Monitor,
+  Moon,
+  Palette,
+  Plug,
+  RefreshCw,
+  Sun,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -6,16 +23,17 @@ import { api } from "../api";
 import { systemApi } from "../api/system";
 import { confirmAction } from "../components/Dialogs";
 import { checkForUpdate } from "../components/SystemDialogs";
-import { Button, Card, SectionTitle } from "../components/ui";
+import { Button, Card, Icon, IconButton, SectionTitle, Toggle } from "../components/ui";
 import { LANGUAGES, setLanguage } from "../i18n";
 import { errorText } from "../lib/errors";
 import { formatBytes } from "../lib/format";
-import { useUi } from "../stores/ui";
+import { THEMES } from "../lib/theme";
+import { type Theme, useUi } from "../stores/ui";
 
 export function SettingsScreen() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { scanlines, setScanlines, discord, setDiscord, showToast } = useUi();
+  const { discord, setDiscord, showToast } = useUi();
   const game = useQuery({ queryKey: ["gameInfo"], queryFn: api.gameInfo });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["gameInfo"] });
 
@@ -36,12 +54,14 @@ export function SettingsScreen() {
   return (
     <div className="max-w-3xl animate-enter space-y-4 p-6">
       <Card className="p-5">
-        <SectionTitle>{t("settings.game")}</SectionTitle>
+        <SectionTitle icon={Gamepad2}>{t("settings.game")}</SectionTitle>
         <div className="flex items-center gap-3">
           <code className={`flex-1 truncate ${game.data?.gameDir ? "text-phosphor" : "text-alarm"}`}>
             {game.data?.gameDir ?? t("settings.notFound")}
           </code>
-          <Button onClick={() => chooseFolder.mutate()}>{t("settings.choose")}</Button>
+          <Button icon={FolderSearch} onClick={() => chooseFolder.mutate()}>
+            {t("settings.choose")}
+          </Button>
         </div>
         <div className="mt-2 text-xs text-ink-dim">
           {t("settings.steam")}: {game.data?.steamDir ?? t("settings.steamMissing")}
@@ -49,7 +69,7 @@ export function SettingsScreen() {
       </Card>
 
       <Card className="p-5">
-        <SectionTitle>{t("settings.doorstop")}</SectionTitle>
+        <SectionTitle icon={Plug}>{t("settings.doorstop")}</SectionTitle>
         <p className="mb-3 text-xs text-ink-dim">{t("settings.doorstopHint")}</p>
         <div className="flex items-center gap-3">
           <span className={game.data?.doorstopInstalled ? "text-signal" : "text-ink-dim"}>
@@ -57,6 +77,7 @@ export function SettingsScreen() {
           </span>
           <Button
             variant="danger"
+            icon={Trash2}
             disabled={!game.data?.doorstopInstalled || removeDoorstop.isPending}
             onClick={() => removeDoorstop.mutate()}
           >
@@ -65,30 +86,11 @@ export function SettingsScreen() {
         </div>
       </Card>
 
+      <AppearanceCard />
+
       <Card className="p-5">
-        <SectionTitle>{t("settings.interface")}</SectionTitle>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" className="accent-signal" checked={scanlines} onChange={(e) => setScanlines(e.target.checked)} />
-          {t("settings.scanlines")}
-        </label>
-        <label className="mt-2 flex items-center gap-2">
-          <input type="checkbox" className="accent-signal" checked={discord} onChange={(e) => setDiscord(e.target.checked)} />
-          {t("settings.discord")}
-        </label>
-        <p className="ml-6 text-xs text-ink-dim">{t("settings.discordHint")}</p>
-        <div className="mt-3 flex items-center gap-2">
-          <span className="text-ink-dim">{t("settings.language")}:</span>
-          {LANGUAGES.map((language) => (
-            <Button
-              key={language}
-              size="sm"
-              variant={i18n.language === language ? "outline" : "ghost"}
-              onClick={() => setLanguage(language)}
-            >
-              {language}
-            </Button>
-          ))}
-        </div>
+        <SectionTitle icon={MessageCircle}>Discord</SectionTitle>
+        <Toggle checked={discord} onChange={setDiscord} label={t("settings.discord")} hint={t("settings.discordHint")} />
       </Card>
 
       <StorageCard />
@@ -126,7 +128,7 @@ function StorageCard() {
 
   return (
     <Card className="p-5">
-      <SectionTitle>{t("settings.storage")}</SectionTitle>
+      <SectionTitle icon={HardDrive}>{t("settings.storage")}</SectionTitle>
       {!data ? (
         <div className="skeleton h-16 w-full" />
       ) : (
@@ -141,12 +143,10 @@ function StorageCard() {
       )}
       <p className="mt-2 text-xs text-ink-faint">{t("settings.storageHint")}</p>
       <div className="mt-3 flex gap-2">
-        <Button variant="danger" disabled={!reclaimable || clean.isPending} onClick={askClean}>
+        <Button variant="danger" icon={Eraser} disabled={!reclaimable || clean.isPending} onClick={askClean}>
           {t("settings.clean")}
         </Button>
-        <Button disabled={usage.isFetching} onClick={() => usage.refetch()}>
-          ↻
-        </Button>
+        <IconButton icon={RefreshCw} label={t("crash.refresh")} disabled={usage.isFetching} onClick={() => usage.refetch()} />
       </div>
     </Card>
   );
@@ -159,12 +159,80 @@ function UpdatesCard() {
   return (
     <Card className="flex items-center gap-3 p-5">
       <div className="flex-1">
-        <SectionTitle>{t("settings.updates")}</SectionTitle>
+        <SectionTitle icon={RefreshCw}>{t("settings.updates")}</SectionTitle>
         <span className="text-sm text-ink-dim">{t("settings.version", { version: version.data ?? "…" })}</span>
       </div>
-      <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
+      <Button variant="outline" icon={Download} disabled={check.isPending} onClick={() => check.mutate()}>
         {t("settings.checkUpdates")}
       </Button>
+    </Card>
+  );
+}
+
+const THEME_ICONS: Record<Theme, LucideIcon> = { console: Monitor, white: Sun, black: Moon };
+
+/** A miniature window painted with the theme's own variables, so it previews the real colours. */
+function ThemeTile({ theme, active, onSelect }: { theme: Theme; active: boolean; onSelect: () => void }) {
+  const { t } = useTranslation();
+  const surface = { background: "var(--glass-strong)", border: "1px solid var(--glass-edge)" };
+  return (
+    <button
+      onClick={onSelect}
+      aria-pressed={active}
+      className={`press flex flex-1 flex-col gap-2 rounded-[var(--radius-md)] border p-2 text-left ${
+        active ? "border-signal bg-signal/10 shadow-[var(--accent-glow)]" : "border-line hover:border-line-bright"
+      }`}
+    >
+      <div data-theme={theme} className="h-20 overflow-hidden rounded-[10px] p-1.5" style={{ background: "var(--bg-solid)" }}>
+        <div className="flex h-full gap-1">
+          <div className="w-1/4 rounded-md" style={surface} />
+          <div className="flex flex-1 flex-col gap-1">
+            <div className="h-3 rounded-full" style={surface} />
+            <div className="flex-1 rounded-md p-1.5" style={{ background: "var(--panel)", border: "1px solid var(--glass-edge)" }}>
+              <div className="h-1.5 w-2/3 rounded-full" style={{ background: "var(--ink)" }} />
+              <div className="mt-1 h-1.5 w-1/3 rounded-full" style={{ background: "var(--ink-faint)" }} />
+              <div className="mt-1.5 h-2.5 w-8 rounded-full" style={{ background: "var(--signal)" }} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <span className={`flex items-center gap-1.5 text-sm ${active ? "text-signal" : "text-ink"}`}>
+        <Icon icon={THEME_ICONS[theme]} size={15} />
+        {t(`settings.themes.${theme}`)}
+      </span>
+    </button>
+  );
+}
+
+function AppearanceCard() {
+  const { t, i18n } = useTranslation();
+  const { theme, setTheme, scanlines, setScanlines, reduceTransparency, setReduceTransparency } = useUi();
+  return (
+    <Card className="p-5">
+      <SectionTitle icon={Palette}>{t("settings.interface")}</SectionTitle>
+      <div className="flex gap-3">
+        {THEMES.map((option) => (
+          <ThemeTile key={option} theme={option} active={theme === option} onSelect={() => setTheme(option)} />
+        ))}
+      </div>
+      <div className="mt-4 space-y-1">
+        <Toggle
+          checked={reduceTransparency}
+          onChange={setReduceTransparency}
+          label={t("settings.reduceTransparency")}
+          hint={t("settings.reduceTransparencyHint")}
+        />
+        {theme === "console" && <Toggle checked={scanlines} onChange={setScanlines} label={t("settings.scanlines")} />}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <Icon icon={Languages} size={16} className="text-ink-dim" />
+        <span className="text-ink-dim">{t("settings.language")}:</span>
+        {LANGUAGES.map((language) => (
+          <Button key={language} size="sm" variant={i18n.language === language ? "outline" : "ghost"} onClick={() => setLanguage(language)}>
+            {language === "ru" ? "Русский" : "English"}
+          </Button>
+        ))}
+      </div>
     </Card>
   );
 }
