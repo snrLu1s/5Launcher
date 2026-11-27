@@ -18,7 +18,7 @@ import { useAccount } from "../lib/sync";
 import { useUi } from "../stores/ui";
 
 const PAGE_SIZE = 50;
-const SORTS: SortOrder[] = ["popular", "updated", "rating"];
+const SORTS: SortOrder[] = ["popular", "trendingWeek", "trendingMonth", "updated", "rating"];
 
 function usePackageMenu() {
   const { t } = useTranslation();
@@ -97,6 +97,8 @@ export function BrowseScreen() {
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const listingEmpty = status.data?.packages === 0;
+  const historyPending = results.data?.pages[0]?.historyPending ?? false;
+  const growthLabel = sort === "trendingMonth" ? t("browse.perMonth") : t("browse.perWeek");
 
   return (
     <div className="flex h-full animate-enter">
@@ -139,6 +141,11 @@ export function BrowseScreen() {
               {t("browse.showDeprecated")}
             </label>
           </div>
+          {historyPending && (
+            <p className="text-[11px] text-ink-faint" title={t("browse.historyPendingHint")}>
+              {t("browse.historyPending", { days: sort === "trendingMonth" ? 30 : 7 })}
+            </p>
+          )}
           <div className="flex items-center justify-between gap-3 text-xs text-ink-dim">
             <span>
               {t("browse.status", {
@@ -174,6 +181,7 @@ export function BrowseScreen() {
             <PackageRow
               key={item.fullName}
               item={item}
+              growthLabel={growthLabel}
               active={item.fullName === selected}
               onSelect={setSelected}
               onContextMenu={contextMenuHandler(() => packageMenu(item))}
@@ -201,11 +209,13 @@ export function BrowseScreen() {
 
 function PackageRow({
   item,
+  growthLabel,
   active,
   onSelect,
   onContextMenu,
 }: {
   item: PackageSummary;
+  growthLabel: string;
   active: boolean;
   onSelect: (name: string) => void;
   onContextMenu: (event: React.MouseEvent) => void;
@@ -229,6 +239,11 @@ function PackageRow({
         <div className="truncate text-xs text-ink-dim">{item.description}</div>
         <div className="mt-1 flex gap-3 text-[11px] text-phosphor-dim">
           <span>↓ {formatCount(item.downloads)}</span>
+          {item.growth !== null && item.growth > 0 && (
+            <span className="text-signal">
+              +{formatCount(item.growth)} {growthLabel}
+            </span>
+          )}
           <span>★ {item.rating}</span>
           <span>{formatDate(item.dateUpdated)}</span>
           {item.isDeprecated && <Tag tone="alarm">deprecated</Tag>}

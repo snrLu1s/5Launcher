@@ -51,6 +51,17 @@ CREATE TABLE archives (
     downloaded_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX archives_by_version ON archives(full_name, version);
+"#, r#"
+CREATE TABLE history_names (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE download_history (
+    pkg       INTEGER NOT NULL,
+    day       INTEGER NOT NULL,
+    downloads INTEGER NOT NULL,
+    PRIMARY KEY (pkg, day)
+) WITHOUT ROWID;
 "#];
 
 pub struct Db {

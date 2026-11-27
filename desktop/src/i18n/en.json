@@ -65,6 +65,8 @@
     "search": "Search mods…",
     "sort": {
       "popular": "Popular",
+      "trendingWeek": "This week",
+      "trendingMonth": "This month",
       "updated": "Updated",
       "rating": "Rating"
     },
@@ -96,7 +98,11 @@
     "noResultsHint": "Try another query or clear the category.",
     "pickPackageHint": "Right-click a mod for quick actions.",
     "propose": "Propose to group",
-    "proposed": "Proposed in “{{name}}”"
+    "proposed": "Proposed in “{{name}}”",
+    "perWeek": "this week",
+    "perMonth": "this month",
+    "historyPending": "Download history is still being collected — showing mods updated in the last {{days}} days, by total downloads.",
+    "historyPendingHint": "The launcher remembers the counters on every mod list refresh; after a week (month) this sort becomes exact."
   },
   "plan": {
     "title": "What will change",

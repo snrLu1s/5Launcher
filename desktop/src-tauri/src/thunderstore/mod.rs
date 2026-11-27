@@ -1,5 +1,6 @@
 pub mod listing;
 pub mod profile_code;
+pub mod trending;
 pub mod version;
 
 use serde::{Deserialize, Serialize};

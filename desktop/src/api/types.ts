@@ -78,7 +78,7 @@ export interface InstallRequest {
   version?: string;
 }
 
-export type SortOrder = "popular" | "updated" | "rating";
+export type SortOrder = "popular" | "trendingWeek" | "trendingMonth" | "updated" | "rating";
 
 export interface SearchQuery {
   text: string;
@@ -103,11 +103,13 @@ export interface PackageSummary {
   dateUpdated: string;
   isDeprecated: boolean;
   latest: string;
+  growth: number | null;
 }
 
 export interface SearchPage {
   items: PackageSummary[];
   total: number;
+  historyPending: boolean;
 }
 
 export interface VersionInfo {

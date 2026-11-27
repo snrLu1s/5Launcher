@@ -7,6 +7,7 @@ use flate2::Compression;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::trending;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs::{Job, ProgressSink};
@@ -64,6 +65,10 @@ pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job)
     let stored_count = package_count(&db.conn())?;
     let expected_count = db.setting(LISTING_COUNT_KEY)?.and_then(|value| value.parse::<u64>().ok());
     if known.as_deref() == Some(marker.as_str()) && stored_count > 0 && expected_count == Some(stored_count) {
+        // Starts the download history right away after an upgrade; a no-op when nothing moved.
+        let conn = db.conn();
+        trending::record(&conn, trending::today())?;
+        compact(&conn)?;
         return Ok(RefreshResult { changed: false, packages: stored_count });
     }
 
@@ -122,9 +127,21 @@ fn store_chunks(db_path: &Path, chunks: &[bytes::Bytes], job: &Job) -> AppResult
          DROP TABLE packages_fts;
          ALTER TABLE packages_fts_next RENAME TO packages_fts;",
     )?;
+    trending::record(&tx, trending::today())?;
     tx.commit()?;
-    writer.execute_batch("PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(PASSIVE);")?;
+    compact(&writer)?;
     job.report("store", None, total, total);
+    Ok(())
+}
+
+/// Gives the pages of the replaced listing back to the file system. The pragma frees one page per
+/// step, so it has to be stepped to the end; a single `execute` leaves the file at twice its size.
+fn compact(conn: &Connection) -> AppResult<()> {
+    let mut vacuum = conn.prepare("PRAGMA incremental_vacuum")?;
+    let mut rows = vacuum.query([])?;
+    while rows.next()?.is_some() {}
+    drop(rows);
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
     Ok(())
 }
 
@@ -242,6 +259,8 @@ pub enum SortOrder {
     Popular,
     Updated,
     Rating,
+    TrendingWeek,
+    TrendingMonth,
 }
 
 #[derive(Deserialize, Default)]
@@ -271,6 +290,8 @@ pub struct PackageSummary {
     pub date_updated: String,
     pub is_deprecated: bool,
     pub latest: String,
+    /// Downloads gained over the trending period, when sorting by it.
+    pub growth: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -278,6 +299,8 @@ pub struct PackageSummary {
 pub struct SearchPage {
     pub items: Vec<PackageSummary>,
     pub total: u64,
+    /// Not enough history for the trending period yet: recently updated mods by downloads instead.
+    pub history_pending: bool,
 }
 
 const SUMMARY_COLUMNS: &str = "p.full_name, p.owner, p.name, p.description, p.icon, p.package_url, p.categories,
@@ -298,6 +321,7 @@ fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<PackageSummary> {
         date_updated: row.get(9)?,
         is_deprecated: row.get(10)?,
         latest: row.get(11)?,
+        growth: row.get(12).ok(),
     })
 }
 
@@ -318,6 +342,10 @@ fn text_conditions(text: &str, conditions: &mut Vec<String>, values: &mut Vec<Bo
 }
 
 pub fn search(conn: &Connection, query: &SearchQuery) -> AppResult<SearchPage> {
+    search_on(conn, query, trending::today())
+}
+
+pub fn search_on(conn: &Connection, query: &SearchQuery, day: i64) -> AppResult<SearchPage> {
     let mut conditions = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
@@ -333,23 +361,41 @@ pub fn search(conn: &Connection, query: &SearchQuery) -> AppResult<SearchPage> {
         conditions.push("p.is_nsfw = 0".to_string());
     }
 
+    let period = match query.sort {
+        SortOrder::TrendingWeek => Some(trending::WEEK),
+        SortOrder::TrendingMonth => Some(trending::MONTH),
+        _ => None,
+    };
+    let history_pending = match period {
+        Some(period) => !trending::covers(conn, day, period)?,
+        None => false,
+    };
+    if let (Some(period), true) = (period, history_pending) {
+        conditions.push("p.date_updated >= ?".to_string());
+        values.push(Box::new(trending::iso_days_ago(day, period)));
+    }
+
     let filter = if conditions.is_empty() { String::new() } else { format!("WHERE {}", conditions.join(" AND ")) };
-    let order = match query.sort {
-        SortOrder::Popular => "p.is_pinned DESC, p.downloads DESC",
-        SortOrder::Updated => "p.date_updated DESC",
-        SortOrder::Rating => "p.rating DESC, p.downloads DESC",
+    let (extra, order) = match (query.sort, period) {
+        (_, Some(period)) if !history_pending => {
+            (format!(", {} AS growth", trending::growth_sql(day - period)), "growth DESC, p.downloads DESC")
+        }
+        (_, Some(_)) => (String::new(), "p.downloads DESC"),
+        (SortOrder::Updated, None) => (String::new(), "p.date_updated DESC"),
+        (SortOrder::Rating, None) => (String::new(), "p.rating DESC, p.downloads DESC"),
+        _ => (String::new(), "p.is_pinned DESC, p.downloads DESC"),
     };
     let params: Vec<&dyn rusqlite::ToSql> = values.iter().map(|value| value.as_ref()).collect();
 
     let total: u64 =
         conn.query_row(&format!("SELECT COUNT(*) FROM packages p {filter}"), params.as_slice(), |row| row.get(0))?;
     let limit = query.limit.clamp(1, 200);
-    let sql = format!("SELECT {SUMMARY_COLUMNS} FROM packages p {filter} ORDER BY {order} LIMIT {limit} OFFSET {}", query.offset);
+    let sql = format!("SELECT {SUMMARY_COLUMNS}{extra} FROM packages p {filter} ORDER BY {order} LIMIT {limit} OFFSET {}", query.offset);
     let items = conn
         .prepare(&sql)?
         .query_map(params.as_slice(), summary_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(SearchPage { items, total })
+    Ok(SearchPage { items, total, history_pending })
 }
 
 pub fn categories(conn: &Connection) -> AppResult<Vec<String>> {
@@ -495,6 +541,8 @@ mod tests {
 
         let status = status(&db).unwrap();
         assert_eq!(status.packages, 2);
+        let free: i64 = db.conn().query_row("PRAGMA freelist_count", [], |row| row.get(0)).unwrap();
+        assert_eq!(free, 0, "the replaced listing's pages must be released");
         assert!(summary(&db.conn(), "A-Old").unwrap().is_none());
         let found = search(&db.conn(), &SearchQuery { text: "two".into(), ..Default::default() }).unwrap();
         assert_eq!(found.items[0].full_name, "B-Two");
@@ -542,5 +590,69 @@ mod tests {
         assert_eq!(by_category.items[0].name, "LateCompany");
 
         assert_eq!(categories(&conn).unwrap(), vec!["Misc", "Server-side", "Suits"]);
+    }
+
+    fn set_downloads(conn: &Connection, full_name: &str, downloads: i64) {
+        conn.execute("UPDATE packages SET downloads = ?2 WHERE full_name = ?1", params![full_name, downloads]).unwrap();
+    }
+
+    fn trending_names(conn: &Connection, sort: SortOrder, day: i64) -> (Vec<String>, bool) {
+        let page = search_on(conn, &SearchQuery { sort, limit: 50, ..Default::default() }, day).unwrap();
+        (page.items.into_iter().map(|item| item.full_name).collect(), page.history_pending)
+    }
+
+    #[test]
+    fn trending_ranks_by_growth_and_falls_back_while_history_is_short() {
+        let db = Db::in_memory().unwrap();
+        let conn = db.conn();
+        let day = 20_000;
+        let mut old = raw("A-Old", "big but quiet", &[], 0);
+        old.date_updated = trending::iso_days_ago(day, 100);
+        let mut fresh = raw("A-Fresh", "small but updated", &[], 0);
+        fresh.date_updated = trending::iso_days_ago(day, 2);
+        insert_packages(&conn, &[old, fresh], "").unwrap();
+
+        set_downloads(&conn, "A-Old", 1_000_000);
+        set_downloads(&conn, "A-Fresh", 100);
+        trending::record(&conn, day - 10).unwrap();
+
+        // Only ten days of history: the week works, the month falls back to recently updated mods.
+        set_downloads(&conn, "A-Old", 1_000_050);
+        set_downloads(&conn, "A-Fresh", 5_100);
+        trending::record(&conn, day).unwrap();
+        assert_eq!(trending_names(&conn, SortOrder::TrendingWeek, day), (vec!["A-Fresh".into(), "A-Old".into()], false));
+        assert_eq!(trending_names(&conn, SortOrder::TrendingMonth, day), (vec!["A-Fresh".into()], true));
+
+        let page = search_on(&conn, &SearchQuery { sort: SortOrder::TrendingWeek, limit: 50, ..Default::default() }, day).unwrap();
+        assert_eq!(page.items[0].growth, Some(5_000));
+        assert_eq!(page.items[1].growth, Some(50));
+
+        // A package that appeared after the window started counts all its downloads as growth.
+        insert_packages(&conn, &[raw("A-New", "brand new", &[], 0)], "").unwrap();
+        set_downloads(&conn, "A-New", 9_000);
+        trending::record(&conn, day + 1).unwrap();
+        assert_eq!(trending_names(&conn, SortOrder::TrendingWeek, day + 1).0[0], "A-New");
+    }
+
+    #[test]
+    fn history_only_grows_on_change_and_keeps_one_baseline_row() {
+        let db = Db::in_memory().unwrap();
+        let conn = db.conn();
+        insert_packages(&conn, &[raw("A-One", "x", &[], 0), raw("A-Two", "y", &[], 0)], "").unwrap();
+        let rows = |conn: &Connection| -> i64 { conn.query_row("SELECT COUNT(*) FROM download_history", [], |r| r.get(0)).unwrap() };
+
+        for day in 0..60 {
+            // A-One moves every day, A-Two never does.
+            set_downloads(&conn, "A-One", day * 10);
+            trending::record(&conn, 1_000 + day).unwrap();
+        }
+        // A-Two: its first row only. A-One: days 1028..=1059 (32) plus the baseline row before them.
+        assert_eq!(rows(&conn), 1 + 33);
+        assert!(trending::covers(&conn, 1_059, trending::MONTH).unwrap());
+
+        conn.execute("DELETE FROM packages WHERE full_name = 'A-Two'", []).unwrap();
+        trending::record(&conn, 1_060).unwrap();
+        // The count did not move on day 1060: no new row, and day 1028 becomes the baseline.
+        assert_eq!(rows(&conn), 32);
     }
 }
