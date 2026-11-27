@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { Activity, ChevronDown } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
@@ -65,7 +65,7 @@ export function GroupFeed({ groupId }: { groupId: string }) {
 
   return (
     <Card className="p-5">
-      <SectionTitle>{t("feed.title")}</SectionTitle>
+      <SectionTitle icon={Activity}>{t("feed.title")}</SectionTitle>
       {feed.isPending && <RowSkeletons count={3} icon={0} />}
       {feed.isSuccess && events.length === 0 && <p className="text-sm text-ink-dim">{t("feed.empty")}</p>}
       <div ref={scroller} className="max-h-[28rem] space-y-1 overflow-y-auto pr-1">

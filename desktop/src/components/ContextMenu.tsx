@@ -2,6 +2,9 @@ import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { create } from "zustand";
+import { motion } from "motion/react";
+import { SPRING_PANEL } from "../lib/motion";
+import { useRefraction } from "../lib/refraction";
 import { Icon } from "./ui";
 
 export type MenuItem =
@@ -93,6 +96,7 @@ function MenuList({
   autoFocus: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const glass = useRefraction<HTMLDivElement>({ blur: 16, strength: 48, band: 26, ref });
   const [position, setPosition] = useState({ left: x, top: y });
   const firstEnabled = items.findIndex((item) => isAction(item) && !item.disabled);
   const [active, setActive] = useState(autoFocus ? firstEnabled : -1);
@@ -106,7 +110,9 @@ function MenuList({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const { width, height } = element.getBoundingClientRect();
+    // offsetWidth ignores the opening scale animation; the bounding box would be a third of the size.
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
     const margin = 6;
     setPosition({
       left: x + width + margin > window.innerWidth ? Math.max(margin, x - width) : x,
@@ -165,14 +171,18 @@ function MenuList({
 
   return (
     <>
-      <div
+      {glass.filter}
+      <motion.div
         ref={ref}
         role="menu"
+        initial={{ opacity: 0, scale: 0.35, borderRadius: 40 }}
+        animate={{ opacity: 1, scale: 1, borderRadius: 14 }}
+        transition={SPRING_PANEL}
         tabIndex={-1}
         onKeyDown={onKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
-        className="glass-strong fixed min-w-56 origin-top-left animate-menu rounded-[var(--radius-md)] p-1.5 outline-none"
-        style={{ left: position.left, top: position.top }}
+        className="glass-strong fixed min-w-56 p-1.5 outline-none"
+        style={{ left: position.left, top: position.top, transformOrigin: `${x - position.left}px ${y - position.top}px`, ...glass.style }}
       >
         {items.map((item, index) =>
           isAction(item) ? (
@@ -206,7 +216,7 @@ function MenuList({
             <div key={index} className="mx-2 my-1 border-t border-line" />
           ),
         )}
-      </div>
+      </motion.div>
       {submenuItem && isAction(submenuItem) && submenuItem.children && submenuAnchor && (
         <MenuList
           key={openSubmenu}

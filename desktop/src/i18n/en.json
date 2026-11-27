@@ -33,7 +33,8 @@
     "started": "Steam is starting the game…",
     "withProfile": "Play with \"{{name}}\"",
     "inGame": "In game",
-    "starting": "Starting…"
+    "starting": "Starting…",
+    "vanillaHint": "Play without mods"
   },
   "mods": {
     "noProfile": "Pick or create a profile on the left.",
@@ -247,7 +248,12 @@
       "black": "Black"
     },
     "reduceTransparency": "Reduce transparency",
-    "reduceTransparencyHint": "Panels become solid, without blur. Faster on low-end PCs and easier to read."
+    "reduceTransparencyHint": "Panels become solid, without blur. Faster on low-end PCs and easier to read.",
+    "mica": "See-through window (Mica, Windows 11)",
+    "micaHint": "The desktop shows through the window. Blur and refraction inside the window are lost in this mode — a WebView2 limitation.",
+    "micaRestart": "Takes effect after restarting the launcher.",
+    "fullMotion": "Full animations",
+    "fullMotionHint": "Spring animations even when Windows animation effects are turned off. By default the launcher follows the system setting."
   },
   "errors": {
     "game_not_found": "Lethal Company was not found. Set the game folder in settings.",
@@ -498,5 +504,11 @@
   },
   "time": {
     "justNow": "just now"
+  },
+  "window": {
+    "close": "Close",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore"
   }
 }

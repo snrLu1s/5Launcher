@@ -22,7 +22,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
-import type { Profile, ProfileIssue, ProfileMod, Side } from "../api/types";
+import type { PackageDetails, Profile, ProfileIssue, ProfileMod, Side } from "../api/types";
 import { contextMenuHandler, type MenuItem, useContextMenu } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
 import { useProfileMenu, useProfiles } from "../components/Sidebar";
@@ -242,8 +242,10 @@ function useModMenu(profile: Profile) {
     }
   };
 
-  return async (mod: ProfileMod, latest: string | undefined): Promise<MenuItem[]> => {
-    const details = await fetchPackage(queryClient, mod.id);
+  // Opens at once from cached data; versions load in the background for the next time.
+  return (mod: ProfileMod, latest: string | undefined): MenuItem[] => {
+    const details = queryClient.getQueryData<PackageDetails | null>(["package", mod.id]);
+    if (!details) fetchPackage(queryClient, mod.id);
     const versions: MenuItem[] = (details?.versions ?? []).slice(0, VERSION_MENU_LIMIT).map((version) => ({
       label: version.version,
       checked: version.version === mod.version,
@@ -308,10 +310,11 @@ function ModRow({
   const issueText = useIssueText();
   const problems = issues.filter((issue) => issue.kind !== "deprecated");
 
-  const openMenu = async (event: React.MouseEvent) => {
+  const openMenu = (event: React.MouseEvent) => {
     event.preventDefault();
+    event.stopPropagation();
     const { clientX, clientY } = event;
-    useContextMenu.getState().open(clientX, clientY, await modMenu(mod, latest));
+    useContextMenu.getState().open(clientX, clientY, modMenu(mod, latest));
   };
 
   return (

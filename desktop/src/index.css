@@ -68,16 +68,23 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --radius-sm: 10px;
+  --light-idle: rgb(128 128 128 / 0.42);
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-xl: 26px;
-  --blur: 28px;
+  --blur: 10px;
   --font-display: var(--font-sans);
 }
 
 /* Console: dark glass, orange glow, monospace headings and numbers. */
 :root,
 [data-theme="console"] {
+  --specular: rgb(255 200 140 / 0.16);
+  --specular-strong: rgb(255 210 160 / 0.2);
+  --specular-blend: screen;
+  --orbs: radial-gradient(circle at 18% 22%, rgb(255 138 0 / 0.1), transparent 32%),
+    radial-gradient(circle at 82% 78%, rgb(92 255 143 / 0.07), transparent 34%),
+    radial-gradient(circle at 70% 12%, rgb(255 170 60 / 0.06), transparent 26%);
   color-scheme: dark;
   --font-display: var(--font-mono);
   --void: #0b0f0a;
@@ -99,7 +106,7 @@
   --bg-solid: radial-gradient(ellipse at 10% 0%, #1f2b1a 0%, transparent 55%),
     radial-gradient(ellipse at 100% 100%, #2b1c08 0%, transparent 50%), #0b0f0a;
   --bg-tint: radial-gradient(ellipse at 100% 100%, rgb(255 138 0 / 0.08) 0%, transparent 55%), rgb(8 11 8 / 0.58);
-  --glass: rgb(20 27 18 / 0.55);
+  --glass: rgb(20 27 18 / 0.5);
   --glass-strong: rgb(18 24 16 / 0.86);
   --glass-solid: #151c13;
   --glass-edge: rgb(190 230 170 / 0.14);
@@ -110,6 +117,12 @@
 
 /* White: light frosted glass like iOS, dark text. */
 [data-theme="white"] {
+  --specular: rgb(255 255 255 / 0.55);
+  --specular-strong: rgb(255 255 255 / 0.7);
+  --specular-blend: soft-light;
+  --orbs: radial-gradient(circle at 15% 20%, rgb(90 150 255 / 0.18), transparent 34%),
+    radial-gradient(circle at 85% 80%, rgb(255 120 180 / 0.14), transparent 34%),
+    radial-gradient(circle at 75% 15%, rgb(120 220 200 / 0.12), transparent 28%);
   --font-display: var(--font-sans);
   color-scheme: light;
   --void: #f3f4f7;
@@ -142,6 +155,12 @@
 
 /* Black: neutral dark glass, no terminal touches. */
 [data-theme="black"] {
+  --specular: rgb(255 255 255 / 0.09);
+  --specular-strong: rgb(255 255 255 / 0.12);
+  --specular-blend: screen;
+  --orbs: radial-gradient(circle at 18% 22%, rgb(90 120 255 / 0.1), transparent 34%),
+    radial-gradient(circle at 82% 78%, rgb(160 90 255 / 0.08), transparent 34%),
+    radial-gradient(circle at 70% 12%, rgb(80 200 255 / 0.06), transparent 26%);
   --font-display: var(--font-sans);
   color-scheme: dark;
   --void: #050506;
@@ -260,44 +279,99 @@ textarea:focus {
   background-color: var(--ink-faint);
 }
 
+@layer components {
 /*
- * Glass. `.glass` blurs what is behind it and is meant for a handful of large surfaces (sidebar,
- * header, dialogs, menus). `.glass-card` is the same look without the blur, cheap enough for lists.
+ * Glass, in three layers of depth:
+ *   .glass-card    lists and cards: translucent, no blur, so a long list stays cheap;
+ *   .glass         sidebar, title bar, job bar: blur plus refraction at the rim;
+ *   .glass-strong  menus, dialogs, toasts: thicker, stronger refraction, brighter rim, deeper shadow.
+ * Every layer gets a rim light, a top sheen, a faint chromatic fringe and a highlight that
+ * follows the cursor (--px/--py, painted with a fixed-attachment gradient).
  */
 .glass,
 .glass-strong,
 .glass-card {
   position: relative;
+  isolation: isolate;
   border: 1px solid var(--glass-edge);
-  box-shadow:
-    inset 0 1px 0 var(--glass-highlight),
-    inset 0 0 0 0.5px color-mix(in srgb, var(--glass-highlight) 40%, transparent),
-    var(--shadow);
 }
-.glass {
-  background: var(--glass);
-  backdrop-filter: blur(var(--blur)) saturate(170%);
-}
-.glass-strong {
-  background: var(--glass-strong);
-  backdrop-filter: blur(calc(var(--blur) + 8px)) saturate(180%);
-}
+
 .glass-card {
   background: var(--panel);
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
     0 2px 10px rgb(0 0 0 / 0.08);
 }
-/* A soft specular sheen along the top edge. */
+
+.glass {
+  background: var(--glass);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -1px 0 color-mix(in srgb, var(--glass-highlight) 35%, transparent),
+    inset 1px 0 0 rgb(255 60 120 / 0.06),
+    inset -1px 0 0 rgb(60 170 255 / 0.07),
+    var(--shadow);
+  backdrop-filter: blur(var(--blur)) saturate(170%);
+}
+
+.glass-strong {
+  background: var(--glass-strong);
+  box-shadow:
+    inset 0 1.5px 0 var(--glass-highlight),
+    inset 0 -1px 0 color-mix(in srgb, var(--glass-highlight) 45%, transparent),
+    inset 1.5px 0 0 rgb(255 60 120 / 0.08),
+    inset -1.5px 0 0 rgb(60 170 255 / 0.09),
+    0 0 0 0.5px rgb(0 0 0 / 0.18),
+    0 24px 60px rgb(0 0 0 / 0.35),
+    var(--shadow);
+  backdrop-filter: blur(calc(var(--blur) + 8px)) saturate(185%);
+}
+
+/* Top sheen: light catching the upper bevel. */
 .glass::before,
 .glass-strong::before {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--glass-highlight) 55%, transparent) 0%, transparent 38%);
-  opacity: 0.6;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--glass-highlight) 70%, transparent) 0%,
+    transparent 30%,
+    transparent 85%,
+    color-mix(in srgb, var(--glass-highlight) 25%, transparent) 100%
+  );
+  opacity: 0.55;
+}
+
+/* The highlight under the cursor. Fixed attachment puts the gradient in window coordinates. */
+.glass::after,
+.glass-strong::after,
+.glass-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle 240px at var(--px, -999px) var(--py, -999px), var(--specular), transparent 70%) fixed;
+  mix-blend-mode: var(--specular-blend);
+}
+.glass-strong::after {
+  background: radial-gradient(circle 300px at var(--px, -999px) var(--py, -999px), var(--specular-strong), transparent 70%) fixed;
+}
+
+}
+
+/* Ambient colour behind everything, so the glass has something to bend and tint. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--orbs);
 }
 
 :root[data-reduce-transparency] {
@@ -305,13 +379,27 @@ textarea:focus {
   --glass-strong: var(--glass-solid);
   --panel: color-mix(in srgb, var(--glass-solid) 96%, var(--ink) 4%);
 }
+/* Reduced transparency: plain frosted panes, no refraction, no moving light. */
 :root[data-reduce-transparency] .glass,
 :root[data-reduce-transparency] .glass-strong {
-  backdrop-filter: none;
+  /* Beats the per-pane refraction filter set inline. */
+  backdrop-filter: none !important;
 }
-:root[data-reduce-transparency] .glass::before,
-:root[data-reduce-transparency] .glass-strong::before {
+:root[data-reduce-transparency] .glass::after,
+:root[data-reduce-transparency] .glass-strong::after,
+:root[data-reduce-transparency] .glass-card::after,
+:root[data-reduce-transparency] body::before {
   display: none;
+}
+
+/* The active-tab highlight: a small piece of tinted glass. */
+.liquid-pill {
+  background: color-mix(in srgb, var(--signal) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--signal) 38%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -1px 0 color-mix(in srgb, var(--signal) 20%, transparent),
+    0 4px 14px color-mix(in srgb, var(--signal) 18%, transparent);
 }
 
 /* Springy press for anything that behaves like a button. */
@@ -358,9 +446,9 @@ textarea:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root:not([data-full-motion]) *,
+  :root:not([data-full-motion]) *::before,
+  :root:not([data-full-motion]) *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;

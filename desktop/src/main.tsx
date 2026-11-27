@@ -3,6 +3,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./i18n";
 import "./index.css";
+import { MotionConfig } from "motion/react";
+import { usePointerLight } from "./lib/pointer";
 import { useThemeSync } from "./lib/theme";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { DropZone } from "./components/DropZone";
@@ -44,9 +46,16 @@ document.addEventListener("contextmenu", (event) => {
   if (!target.closest("input, textarea")) event.preventDefault();
 });
 
+/** Follows the Windows "fewer animations" setting unless the user asked for full motion. */
+function MotionRoot({ children }: { children: React.ReactNode }) {
+  const full = useUi((state) => state.fullMotion);
+  return <MotionConfig reducedMotion={full ? "never" : "user"}>{children}</MotionConfig>;
+}
+
 function App() {
   const { screen, scanlines, theme } = useUi();
   useThemeSync();
+  usePointerLight();
   useBackgroundListingRefresh();
   useSyncBackground();
   useGameWatch();
@@ -57,12 +66,17 @@ function App() {
   return (
     <div className={`flex h-full gap-2.5 p-2.5 ${scanlines && theme === "console" ? "crt" : ""}`}>
       <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <Header />
-        <div key={screen} className="min-h-0 flex-1 animate-enter overflow-y-auto rounded-[var(--radius-xl)]">
+      <main className="relative min-w-0 flex-1">
+        {/* Content scrolls under the floating glass bars, which is what makes them look like glass. */}
+        <div key={screen} className="absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-xl)] pb-4 pt-[68px]">
           <Current />
         </div>
-        <JobBar />
+        <div className="absolute inset-x-0 top-0 z-20">
+          <Header />
+        </div>
+        <div className="absolute inset-x-0 bottom-0 z-20">
+          <JobBar />
+        </div>
       </main>
       <InstallDialog />
       <UpdatesDialog />
@@ -82,7 +96,9 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <MotionRoot>
+        <App />
+      </MotionRoot>
     </QueryClientProvider>
   </StrictMode>,
 );

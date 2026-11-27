@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next";
 import { profileActions } from "../lib/actions";
 import { useUnreadTotal } from "../lib/feed";
 import { useGame } from "../lib/game";
+import { useRefraction } from "../lib/refraction";
 import { type Screen, useUi } from "../stores/ui";
 import { Segmented } from "./Segmented";
 import { useProfiles } from "./Sidebar";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 
 const TABS: { value: Screen; icon: typeof Layers }[] = [
   { value: "mods", icon: Layers },
@@ -22,6 +23,7 @@ export function Header() {
   const profile = useProfiles().data?.find((p) => p.id === profileId);
   const run = useGame((state) => state.run);
   const unread = useUnreadTotal();
+  const glass = useRefraction<HTMLElement>({ strength: 46, band: 22 });
 
   const items = TABS.map(({ value, icon }) => ({
     value,
@@ -34,13 +36,18 @@ export function Header() {
   }));
 
   return (
-    <header className="glass flex items-center gap-2 rounded-full px-1.5 py-1.5">
-      <nav className="flex-1">
+    <header ref={glass.ref} style={glass.style} data-tauri-drag-region className="glass flex items-center gap-2 rounded-full px-1.5 py-1.5">
+      {glass.filter}
+      <nav data-tauri-drag-region className="flex-1">
         <Segmented items={items} value={screen} onChange={setScreen} />
       </nav>
-      <Button disabled={!!run} icon={Gamepad2} onClick={() => profileActions.launch(null)}>
-        {t("play.vanilla")}
-      </Button>
+      <IconButton
+        icon={Gamepad2}
+        label={t("play.vanillaHint")}
+        className="h-10 w-10"
+        disabled={!!run}
+        onClick={() => profileActions.launch(null)}
+      />
       <Button
         variant="primary"
         className="min-w-36 px-6 text-sm"

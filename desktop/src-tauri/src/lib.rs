@@ -125,6 +125,7 @@ pub fn run() {
             links::take_launch_link,
             window::window_vibrancy,
             window::set_window_look,
+            window::set_window_mica,
             game::game_info,
             game::watch::game_state,
             crash::analyze_crash,

@@ -11,6 +11,8 @@ interface UiState {
   scanlines: boolean;
   theme: Theme;
   reduceTransparency: boolean;
+  /** Full animations even when Windows asks for less motion. */
+  fullMotion: boolean;
   discord: boolean;
   toast: string | null;
   renamingProfileId: string | null;
@@ -24,6 +26,7 @@ interface UiState {
   setScanlines: (enabled: boolean) => void;
   setTheme: (theme: Theme) => void;
   setReduceTransparency: (enabled: boolean) => void;
+  setFullMotion: (enabled: boolean) => void;
   setDiscord: (enabled: boolean) => void;
   showToast: (message: string | null) => void;
 }
@@ -36,6 +39,7 @@ export const useUi = create<UiState>()(
       scanlines: true,
       theme: "console",
       reduceTransparency: false,
+      fullMotion: false,
       discord: true,
       toast: null,
       renamingProfileId: null,
@@ -49,6 +53,7 @@ export const useUi = create<UiState>()(
       setScanlines: (scanlines) => set({ scanlines }),
       setTheme: (theme) => set({ theme }),
       setReduceTransparency: (reduceTransparency) => set({ reduceTransparency }),
+      setFullMotion: (fullMotion) => set({ fullMotion }),
       setDiscord: (discord) => set({ discord }),
       showToast: (toast) => set({ toast }),
     }),
@@ -57,6 +62,7 @@ export const useUi = create<UiState>()(
         discord: state.discord,
         theme: state.theme,
         reduceTransparency: state.reduceTransparency,
+        fullMotion: state.fullMotion,
         profileId: state.profileId,
       }) },
   ),

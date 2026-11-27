@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { motion } from "motion/react";
+import { useId, type ReactNode } from "react";
+import { SPRING_FLOW, useDroplet } from "../lib/motion";
 import { Icon } from "./ui";
 
 export interface Segment<T extends string> {
@@ -10,8 +12,9 @@ export interface Segment<T extends string> {
 }
 
 /**
- * Tabs with one highlight that slides (with a little spring) to the active tab instead of
- * jumping, the way iOS segmented controls do.
+ * Tabs with one highlight that flows to the active tab: a shared layout element, so Motion
+ * animates it from the old tab's box to the new one on a spring and it overshoots a little,
+ * like a drop of liquid settling.
  */
 export function Segmented<T extends string>({
   items,
@@ -24,52 +27,52 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   size?: "sm" | "md";
 }) {
-  const refs = useRef(new Map<T, HTMLButtonElement>());
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  const group = useId();
+  return (
+    <div role="tablist" className="flex items-center gap-0.5">
+      {items.map((item) => (
+        <SegmentButton key={item.value} group={group} item={item} active={item.value === value} size={size} onSelect={() => onChange(item.value)} />
+      ))}
+    </div>
+  );
+}
 
-  useLayoutEffect(() => {
-    const measure = () => {
-      const button = refs.current.get(value);
-      if (button) setPill({ left: button.offsetLeft, width: button.offsetWidth });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    refs.current.forEach((button) => observer.observe(button));
-    return () => observer.disconnect();
-  }, [value, items]);
-
+function SegmentButton<T extends string>({
+  group,
+  item,
+  active,
+  size,
+  onSelect,
+}: {
+  group: string;
+  item: Segment<T>;
+  active: boolean;
+  size: "sm" | "md";
+  onSelect: () => void;
+}) {
+  const droplet = useDroplet(0.6);
   const height = size === "sm" ? "h-8 text-xs" : "h-10 text-[13px]";
   return (
-    <div role="tablist" className="relative flex items-center gap-0.5">
-      {pill && (
-        <span
-          aria-hidden
-          className="absolute top-0 rounded-full border border-signal/35 bg-signal/14 shadow-[inset_0_1px_0_var(--glass-highlight)] transition-[left,width] duration-500 ease-[var(--ease-spring)]"
-          style={{ left: pill.left, width: pill.width, height: "100%" }}
+    <motion.button
+      role="tab"
+      aria-selected={active}
+      onClick={onSelect}
+      {...droplet.handlers}
+      style={droplet.style}
+      className={`relative isolate inline-flex touch-none items-center gap-2 rounded-full px-4 font-semibold uppercase tracking-[0.14em] transition-colors duration-200 ${height} ${
+        active ? "text-signal glow" : "text-ink-dim hover:text-ink"
+      }`}
+    >
+      {active && (
+        <motion.span
+          layoutId={`segment-${group}`}
+          transition={SPRING_FLOW}
+          className="liquid-pill absolute inset-0 -z-10 rounded-full"
         />
       )}
-      {items.map((item) => {
-        const active = item.value === value;
-        return (
-          <button
-            key={item.value}
-            ref={(element) => {
-              if (element) refs.current.set(item.value, element);
-              else refs.current.delete(item.value);
-            }}
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(item.value)}
-            className={`press relative z-10 inline-flex items-center gap-2 rounded-full px-4 font-semibold uppercase tracking-[0.14em] ${height} ${
-              active ? "text-signal glow" : "text-ink-dim hover:text-ink"
-            }`}
-          >
-            {item.icon && <Icon icon={item.icon} size={size === "sm" ? 14 : 16} />}
-            {item.label}
-            {item.badge}
-          </button>
-        );
-      })}
-    </div>
+      {item.icon && <Icon icon={item.icon} size={size === "sm" ? 14 : 16} />}
+      {item.label}
+      {item.badge}
+    </motion.button>
   );
 }

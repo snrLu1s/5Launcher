@@ -8,7 +8,11 @@ import { profileActions, refreshProfiles } from "../lib/actions";
 import { errorText, isCancelled } from "../lib/errors";
 import { runJob } from "../lib/jobs";
 import { useUi } from "../stores/ui";
+import { motion } from "motion/react";
+import { SPRING_FLOW, useDroplet } from "../lib/motion";
+import { useRefraction } from "../lib/refraction";
 import { contextMenuHandler, type MenuItem } from "./ContextMenu";
+import { WindowControls } from "./WindowControls";
 import { openImport } from "./ImportDialog";
 import { Button, Icon, IconButton, Skeleton } from "./ui";
 
@@ -41,6 +45,7 @@ export function Sidebar() {
   const profiles = useProfiles();
   const profileMenu = useProfileMenu();
   const [newName, setNewName] = useState("");
+  const glass = useRefraction<HTMLElement>({ strength: 42, band: 26 });
 
   const select = (profile: Profile) => {
     setProfileId(profile.id);
@@ -65,10 +70,14 @@ export function Sidebar() {
   });
 
   return (
-    <aside className="glass flex w-64 shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)]">
-      <div className="flex items-center gap-3 px-4 pb-3 pt-4">
-        <img src="/logo.png" alt="" className="h-11 w-11 rounded-xl drop-shadow-[var(--accent-glow)]" />
-        <div>
+    <aside ref={glass.ref} style={glass.style} className="glass flex w-64 shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)]">
+      {glass.filter}
+      <div data-tauri-drag-region className="px-4 pb-1 pt-3.5">
+        <WindowControls />
+      </div>
+      <div data-tauri-drag-region className="flex items-center gap-3 px-4 pb-3 pt-2">
+        <img src="/logo.png" alt="" draggable={false} className="pointer-events-none h-11 w-11 rounded-xl drop-shadow-[var(--accent-glow)]" />
+        <div className="pointer-events-none">
           <div className="font-display text-lg font-bold tracking-[0.12em] text-signal glow">5Launcher</div>
           <div className="text-[10px] uppercase tracking-[0.3em] text-ink-dim">Lethal Company</div>
         </div>
@@ -130,16 +139,20 @@ function ProfileItem({
   onContextMenu: (event: React.MouseEvent) => void;
 }) {
   const { t } = useTranslation();
+  const droplet = useDroplet(0.5);
   return (
-    <button
+    <motion.button
       onClick={onSelect}
       onContextMenu={onContextMenu}
-      className={`press group block w-full rounded-[var(--radius-md)] border px-3 py-2 text-left ${
-        active
-          ? "border-signal/40 bg-signal/14 text-signal shadow-[inset_0_1px_0_var(--glass-highlight)]"
-          : "border-transparent text-ink hover:bg-panel-hover"
+      {...droplet.handlers}
+      style={droplet.style}
+      className={`group relative isolate block w-full touch-none rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-200 ${
+        active ? "text-signal" : "text-ink hover:bg-panel-hover"
       }`}
     >
+      {active && (
+        <motion.span layoutId="profile-active" transition={SPRING_FLOW} className="liquid-pill absolute inset-0 -z-10 rounded-[var(--radius-md)]" />
+      )}
       <div className={`flex items-center gap-1 truncate font-semibold ${active ? "glow" : ""}`}>
         <Icon
           icon={ChevronRight}
@@ -151,7 +164,7 @@ function ProfileItem({
       <div className={`pl-[18px] text-xs ${active ? "text-signal/80" : "text-ink-dim"}`}>
         {t("profiles.mods", { count: profile.modCount })}
       </div>
-    </button>
+    </motion.button>
   );
 }
 

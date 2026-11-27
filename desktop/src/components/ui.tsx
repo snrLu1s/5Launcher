@@ -1,5 +1,10 @@
 import type { LucideIcon } from "lucide-react";
-import { useEffect, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
+import { motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { SPRING_FLOW, SPRING_PANEL, useDroplet } from "../lib/motion";
+import { lastPress } from "../lib/pointer";
+import { useRefraction } from "../lib/refraction";
 
 type Variant = "primary" | "outline" | "ghost" | "danger" | "phosphor";
 type Size = "sm" | "md";
@@ -32,15 +37,20 @@ export function Button({
   className = "",
   children,
   ...props
-}: ComponentProps<"button"> & { variant?: Variant; size?: Size; icon?: LucideIcon }) {
+}: HTMLMotionProps<"button"> & { variant?: Variant; size?: Size; icon?: LucideIcon; children?: ReactNode }) {
+  const droplet = useDroplet();
   return (
-    <button
+    <motion.button
       {...props}
-      className={`press inline-flex items-center justify-center gap-1.5 rounded-full border uppercase tracking-[0.12em] disabled:pointer-events-none disabled:opacity-35 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+      {...droplet.handlers}
+      style={droplet.style}
+      whileHover={props.disabled ? undefined : { scale: 1.035 }}
+      transition={SPRING_FLOW}
+      className={`inline-flex touch-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border uppercase tracking-[0.12em] transition-colors duration-200 hover:shadow-[var(--accent-glow)] disabled:pointer-events-none disabled:opacity-35 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
     >
       {icon && <Icon icon={icon} size={size === "sm" ? 13 : 15} />}
       {children}
-    </button>
+    </motion.button>
   );
 }
 
@@ -51,16 +61,21 @@ export function IconButton({
   variant = "ghost",
   className = "",
   ...props
-}: ComponentProps<"button"> & { icon: LucideIcon; label: string; variant?: Variant }) {
+}: HTMLMotionProps<"button"> & { icon: LucideIcon; label: string; variant?: Variant }) {
+  const droplet = useDroplet(1.3);
   return (
-    <button
+    <motion.button
       {...props}
+      {...droplet.handlers}
+      style={droplet.style}
+      whileHover={props.disabled ? undefined : { scale: 1.08 }}
+      transition={SPRING_FLOW}
       title={label}
       aria-label={label}
-      className={`press inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:pointer-events-none disabled:opacity-35 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex h-8 w-8 touch-none items-center justify-center rounded-full border transition-colors duration-200 disabled:pointer-events-none disabled:opacity-35 ${VARIANTS[variant]} ${className}`}
     >
       <Icon icon={icon} size={15} />
-    </button>
+    </motion.button>
   );
 }
 
@@ -82,7 +97,7 @@ export function Card({
   return (
     <div
       {...props}
-      className={`glass-card rounded-[var(--radius-lg)] transition-colors duration-200 ${
+      className={`glass-card rounded-[var(--radius-lg)] transition-[transform,background-color,box-shadow] duration-300 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:shadow-[var(--shadow)] ${
         active ? "border-signal/60 bg-signal/10" : "hover:bg-panel-raised"
       } ${className}`}
     />
@@ -145,17 +160,28 @@ export function Modal({ children, onClose, width = 560 }: { children: ReactNode;
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  const reduce = useReducedMotion();
+  const [origin] = useState(() => ({ x: lastPress.x - window.innerWidth / 2, y: lastPress.y - window.innerHeight / 2 }));
+  const glass = useRefraction<HTMLDivElement>({ blur: 16, strength: 58, band: 32 });
+  // A portal keeps the overlay full-window even inside a card that is transformed on hover
+  // (a transformed ancestor becomes the containing block of position: fixed).
+  return createPortal(
     <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-void/45" onMouseDown={onClose}>
-      <div
+      {glass.filter}
+      <motion.div
+        ref={glass.ref}
         role="dialog"
-        className="glass-strong max-h-[82vh] animate-pop overflow-y-auto rounded-[var(--radius-xl)] p-6"
-        style={{ width }}
+        className="glass-strong max-h-[82vh] overflow-y-auto p-6"
+        style={{ width, ...glass.style }}
+        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.12, x: origin.x, y: origin.y, borderRadius: 200 }}
+        animate={{ opacity: 1, scale: 1, x: 0, y: 0, borderRadius: 26 }}
+        transition={SPRING_PANEL}
         onMouseDown={(event) => event.stopPropagation()}
       >
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </div>,
+    document.body,
   );
 }
 
@@ -217,14 +243,16 @@ export function Toggle({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`press relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-300 ${
+        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-300 ${
           checked ? "border-signal bg-signal" : "border-line-bright bg-panel-raised"
         }`}
       >
-        <span
-          className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_4px_rgb(0_0_0/0.35)] transition-[left] duration-300 ease-[var(--ease-spring)] ${
-            checked ? "left-[22px]" : "left-0.5"
-          }`}
+        <motion.span
+          layout
+          transition={SPRING_FLOW}
+          whileTap={{ width: 24 }}
+          className="absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_4px_rgb(0_0_0/0.35)]"
+          style={checked ? { right: 2 } : { left: 2 }}
         />
       </button>
       <button type="button" className="min-w-0 text-left" onClick={() => onChange(!checked)}>

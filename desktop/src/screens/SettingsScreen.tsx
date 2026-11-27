@@ -27,7 +27,7 @@ import { Button, Card, Icon, IconButton, SectionTitle, Toggle } from "../compone
 import { LANGUAGES, setLanguage } from "../i18n";
 import { errorText } from "../lib/errors";
 import { formatBytes } from "../lib/format";
-import { THEMES } from "../lib/theme";
+import { setWindowMica, THEMES, useVibrancy } from "../lib/theme";
 import { type Theme, useUi } from "../stores/ui";
 
 export function SettingsScreen() {
@@ -206,7 +206,8 @@ function ThemeTile({ theme, active, onSelect }: { theme: Theme; active: boolean;
 
 function AppearanceCard() {
   const { t, i18n } = useTranslation();
-  const { theme, setTheme, scanlines, setScanlines, reduceTransparency, setReduceTransparency } = useUi();
+  const { theme, setTheme, scanlines, setScanlines, reduceTransparency, setReduceTransparency, fullMotion, setFullMotion } = useUi();
+  const vibrancy = useVibrancy();
   return (
     <Card className="p-5">
       <SectionTitle icon={Palette}>{t("settings.interface")}</SectionTitle>
@@ -222,7 +223,19 @@ function AppearanceCard() {
           label={t("settings.reduceTransparency")}
           hint={t("settings.reduceTransparencyHint")}
         />
+        <Toggle checked={fullMotion} onChange={setFullMotion} label={t("settings.fullMotion")} hint={t("settings.fullMotionHint")} />
         {theme === "console" && <Toggle checked={scanlines} onChange={setScanlines} label={t("settings.scanlines")} />}
+        {vibrancy.data?.supported && (
+          <Toggle
+            checked={vibrancy.data.enabled}
+            onChange={async (enabled) => {
+              await setWindowMica(enabled);
+              vibrancy.refetch();
+            }}
+            label={t("settings.mica")}
+            hint={vibrancy.data.enabled !== vibrancy.data.active ? t("settings.micaRestart") : t("settings.micaHint")}
+          />
+        )}
       </div>
       <div className="mt-3 flex items-center gap-2">
         <Icon icon={Languages} size={16} className="text-ink-dim" />
