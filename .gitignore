@@ -20,3 +20,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+companion/bin/
+companion/obj/
+desktop/src-tauri/resources/companion/

@@ -78,6 +78,13 @@ pub fn launch_game(app: AppHandle, state: State<'_, AppState>, profile_id: Optio
             let profile_dir = state.paths.profile(id);
             let args = doorstop::modded_args(&profile_dir)?;
             doorstop::install(&game, &profile_dir)?;
+            // Group profiles get the companion mod (lobby sharing, quick join); it updates with the launcher.
+            let in_group = crate::profiles::meta::ProfileMeta::read(&profile_dir).is_ok_and(|meta| meta.group.is_some());
+            if in_group {
+                if let Err(err) = crate::companion::ensure_installed(&app, &profile_dir) {
+                    tracing::warn!(%err, "could not install the companion mod");
+                }
+            }
             args
         }
         None => doorstop::vanilla_args(),

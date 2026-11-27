@@ -1,4 +1,5 @@
 mod cache;
+mod companion;
 mod crash;
 mod db;
 mod discord;
@@ -123,6 +124,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             links::take_launch_link,
+            companion::companion_request_join,
+            companion::companion_join_result,
             window::window_vibrancy,
             window::set_window_look,
             window::set_window_mica,

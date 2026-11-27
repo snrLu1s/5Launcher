@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>FiveLauncher.Companion</AssemblyName>
+    <RootNamespace>FiveLauncher.Companion</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0</Version>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+    <!-- The launcher bundles the DLL from here; the folder is gitignored. -->
+    <LauncherResources>$(MSBuildThisFileDirectory)../desktop/src-tauri/resources/companion/</LauncherResources>
+  </PropertyGroup>
+
+  <!-- Public stubs of the game and BepInEx from NuGet: no game files are ever committed. -->
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="LethalCompany.GameLibs.Steam" Version="81.0.5-ngd.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="CopyToLauncher" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(LauncherResources)" />
+  </Target>
+</Project>

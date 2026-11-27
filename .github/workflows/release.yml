@@ -23,6 +23,11 @@ jobs:
           workspaces: desktop/src-tauri
       - run: npm ci
         working-directory: desktop
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build the companion mod
+        run: dotnet build companion -c Release
       - name: Check that the tag matches the app version
         shell: bash
         run: |

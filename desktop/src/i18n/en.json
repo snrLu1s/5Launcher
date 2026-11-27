@@ -510,5 +510,15 @@
     "minimize": "Minimize",
     "maximize": "Maximize",
     "restore": "Restore"
+  },
+  "quickJoin": {
+    "join": "Join",
+    "hint": "Sync the build, start the game and join the lobby ({{members}}/{{max}})",
+    "inRound": "Already landed",
+    "full": "Lobby is full",
+    "starting": "Starting the game — joining {{name}} from the main menu",
+    "joined": "You are in {{name}}'s lobby",
+    "failed": "Could not join: {{reason}}",
+    "timeout": "the game did not answer in time"
   }
 }

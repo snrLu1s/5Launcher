@@ -52,6 +52,17 @@ export function useGameWatch() {
       stop.then((unlisten) => unlisten());
     };
   }, [queryClient]);
+
+  // While playing, friends should see a new lobby within seconds, not a minute.
+  const running = useGame((state) => !!state.run?.running);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      const account = queryClient.getQueryData<Account | null>(["account"]);
+      account?.groups.forEach((group) => beat(group.id, queryClient).catch(() => {}));
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [running, queryClient]);
 }
 
 /** Discord shows the profile you are on, or what you are playing. Texts follow the UI language. */

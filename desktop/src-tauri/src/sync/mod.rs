@@ -99,6 +99,8 @@ struct PresenceEntry {
     online: bool,
     updated_at: i64,
     mods: Vec<PresenceMod>,
+    #[serde(default)]
+    lobby: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -464,7 +466,10 @@ pub async fn sync_heartbeat(
     let Some((profile_id, _)) = bound_profile(&state, &group_id)? else { return Ok(None) };
     let lock = Lock::read(&state.paths.profile(&profile_id))?;
     let status = if playing { "playing" } else { "online" };
-    let body = json!({ "status": status, "lock": lock, "seenEvent": seen_event });
+    let lobby = crate::companion::lobby_status(&state.paths.profile(&profile_id)).map(|lobby| {
+        json!({ "id": lobby.id, "host": lobby.host, "joinable": lobby.joinable, "inRound": lobby.in_round, "members": lobby.members, "max": lobby.max })
+    });
+    let body = json!({ "status": status, "lock": lock, "seenEvent": seen_event, "lobby": lobby });
     client(&state, true)?.send(Method::PUT, &format!("/v1/groups/{group_id}/presence"), Some(&body)).await
 }
 
@@ -495,6 +500,8 @@ pub struct MemberState {
     pub updated_at: i64,
     pub matches_build: bool,
     pub mismatches: Vec<Mismatch>,
+    /// The Steam lobby the player is in, reported by the companion mod.
+    pub lobby: Option<serde_json::Value>,
 }
 
 /// Only enabled mods matter for "can we play together"; a disabled mod is as good as missing.
@@ -535,6 +542,7 @@ pub async fn sync_presence(state: State<'_, AppState>, group_id: String) -> AppR
                 online: entry.online,
                 updated_at: entry.updated_at,
                 mismatches: found,
+                lobby: entry.lobby,
             }
         })
         .collect())

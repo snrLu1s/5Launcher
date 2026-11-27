@@ -289,6 +289,17 @@ export interface MemberState {
   updatedAt: number;
   matchesBuild: boolean;
   mismatches: Mismatch[];
+  lobby: LobbyInfo | null;
+}
+
+/** A Steam lobby as the companion mod reports it. */
+export interface LobbyInfo {
+  id: string;
+  host: boolean;
+  joinable: boolean;
+  inRound: boolean;
+  members: number;
+  max: number;
 }
 
 export interface Proposal {

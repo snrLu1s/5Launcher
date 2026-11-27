@@ -363,16 +363,17 @@ const putPresence: Handler = async (context) => {
   const caller = await authenticate(context);
   const groupId = context.params.group;
   await membership(context.env, groupId, caller.userId);
-  const body = await readJson<{ status?: unknown; lock?: unknown; seenEvent?: unknown }>(context.request);
+  const body = await readJson<{ status?: unknown; lock?: unknown; seenEvent?: unknown; lobby?: unknown }>(context.request);
+  const lobby = lobbyOf(body.lobby);
   const status = body.status === "playing" ? "playing" : "online";
   const lock = await validateLock(body.lock);
   const mods = lock.mods.map(({ id, version, enabled }) => ({ id, version, enabled }));
   await context.env.DB.prepare(
-    `INSERT INTO presence (group_id, user_id, status, lock_hash, mods_json, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+    `INSERT INTO presence (group_id, user_id, status, lock_hash, mods_json, updated_at, lobby_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT(group_id, user_id) DO UPDATE SET status = excluded.status, lock_hash = excluded.lock_hash,
-       mods_json = excluded.mods_json, updated_at = excluded.updated_at`,
+       mods_json = excluded.mods_json, updated_at = excluded.updated_at, lobby_json = excluded.lobby_json`,
   )
-    .bind(groupId, caller.userId, status, lock.hash, JSON.stringify(mods), now())
+    .bind(groupId, caller.userId, status, lock.hash, JSON.stringify(mods), now(), lobby ? JSON.stringify(lobby) : null)
     .run();
   return json(await feedState(context.env, groupId, caller.userId, body.seenEvent));
 };
@@ -405,21 +406,35 @@ const groupEvents: Handler = async (context) => {
   return json(rows.results.map(({ data_json, ...event }) => ({ ...event, data: JSON.parse(data_json) })));
 };
 
+/** Only what the join button needs; anything malformed is treated as "not in a lobby". */
+function lobbyOf(input: unknown) {
+  const lobby = input as Record<string, unknown> | null;
+  if (!lobby || typeof lobby !== "object" || typeof lobby.id !== "string" || !/^\d{1,20}$/.test(lobby.id)) return null;
+  const count = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255 ? value : 0);
+  return {
+    id: lobby.id,
+    host: lobby.host === true,
+    joinable: lobby.joinable === true,
+    inRound: lobby.inRound === true,
+    members: count(lobby.members),
+    max: count(lobby.max),
+  };
+}
+
 const getPresence: Handler = async (context) => {
   const caller = await authenticate(context);
   await membership(context.env, context.params.group, caller.userId);
   const rows = await context.env.DB.prepare(
-    `SELECT p.user_id AS userId, u.nickname, p.status, p.lock_hash AS lockHash, p.mods_json, p.updated_at AS updatedAt
+    `SELECT p.user_id AS userId, u.nickname, p.status, p.lock_hash AS lockHash, p.mods_json, p.lobby_json, p.updated_at AS updatedAt
      FROM presence p JOIN users u ON u.id = p.user_id WHERE p.group_id = ?1`,
   )
     .bind(context.params.group)
-    .all<{ userId: string; nickname: string; status: string; lockHash: string; mods_json: string; updatedAt: number }>();
+    .all<{ userId: string; nickname: string; status: string; lockHash: string; mods_json: string; lobby_json: string | null; updatedAt: number }>();
   return json(
-    rows.results.map(({ mods_json, ...row }) => ({
-      ...row,
-      online: now() - row.updatedAt <= ONLINE_SECONDS,
-      mods: JSON.parse(mods_json),
-    })),
+    rows.results.map(({ mods_json, lobby_json, ...row }) => {
+      const online = now() - row.updatedAt <= ONLINE_SECONDS;
+      return { ...row, online, mods: JSON.parse(mods_json), lobby: online && lobby_json ? JSON.parse(lobby_json) : null };
+    }),
   );
 };
 

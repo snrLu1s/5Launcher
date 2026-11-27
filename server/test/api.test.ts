@@ -148,6 +148,13 @@ describe("presence and proposals", () => {
     expect(presence[0]).toMatchObject({ nickname: "Owner", status: "playing", online: true });
     expect(presence[0].mods).toEqual([{ id: "A-LateCompany", version: "1.0.3", enabled: true }]);
     expect(presence[0].lockHash).toBe(await hashMods(build.mods));
+    expect(presence[0].lobby).toBeNull();
+
+    const lobby = { id: "109775241037624578", host: true, joinable: true, inRound: false, members: 2, max: 4 };
+    await call("PUT", `/v1/groups/${group.id}/presence`, owner.token, { lock: build, lobby });
+    expect((await call("GET", `/v1/groups/${group.id}/presence`, owner.token)).body[0].lobby).toEqual(lobby);
+    await call("PUT", `/v1/groups/${group.id}/presence`, owner.token, { lock: build, lobby: { id: "1; DROP" } });
+    expect((await call("GET", `/v1/groups/${group.id}/presence`, owner.token)).body[0].lobby).toBeNull();
   });
 
   it("counts votes and lets only admins resolve", async () => {

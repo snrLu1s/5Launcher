@@ -1,9 +1,10 @@
-import { CircleAlert, CloudDownload, CloudUpload, Equal, ThumbsDown, ThumbsUp, UserMinus, UsersRound, Check, Copy, Link, RefreshCw, ShieldCheck, ShieldMinus, LogOut, Smartphone, Package, UserRound, Vote, Mail } from "lucide-react";
+import { CircleAlert, CloudDownload, CloudUpload, Equal, ThumbsDown, ThumbsUp, UserMinus, UsersRound, Check, Copy, Link, RefreshCw, ShieldCheck, ShieldMinus, LogOut, Smartphone, Package, UserRound, Vote, Mail, LogIn } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { syncApi } from "../api/sync";
-import type { Account, GroupDetails, GroupMember, MemberState, Proposal, PublishPreview } from "../api/types";
+import type { Account, GroupDetails, GroupMember, LobbyInfo, MemberState, Proposal, PublishPreview } from "../api/types";
+import { joinFriend, lobbyBlocker } from "../lib/quickJoin";
 import { confirmAction } from "../components/Dialogs";
 import { DiffList, DiffSummary } from "../components/DiffView";
 import { GroupFeed } from "../components/GroupFeed";
@@ -527,6 +528,9 @@ function MembersCard({ details, account }: { details: GroupDetails; account: Acc
               <span className="min-w-0 flex-1 truncate text-xs">
                 <PresenceNote state={state} />
               </span>
+              {!self && state?.lobby && details.profileId && (
+                <JoinButton details={details} lobby={state.lobby} friend={member.nickname} />
+              )}
               {group.role === "owner" && member.role !== "owner" && (
                 <Button
                   size="sm"
@@ -550,6 +554,24 @@ function MembersCard({ details, account }: { details: GroupDetails; account: Acc
         })}
       </div>
     </Card>
+  );
+}
+
+function JoinButton({ details, lobby, friend }: { details: GroupDetails; lobby: LobbyInfo; friend: string }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const blocker = lobbyBlocker(lobby);
+  return (
+    <Button
+      size="sm"
+      variant="primary"
+      icon={LogIn}
+      disabled={!!blocker}
+      title={blocker ?? t("quickJoin.hint", { members: lobby.members, max: lobby.max })}
+      onClick={() => joinFriend(queryClient, details.group.id, details.group.name, details.profileId!, lobby, friend)}
+    >
+      {blocker ?? t("quickJoin.join")}
+    </Button>
   );
 }
 

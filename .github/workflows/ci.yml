@@ -27,6 +27,11 @@ jobs:
           workspaces: desktop/src-tauri
       - run: npm ci
       - run: npm run build
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build the companion mod
+        run: dotnet build ../companion -c Release
       - run: cargo test
         working-directory: desktop/src-tauri
 
