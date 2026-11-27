@@ -2,6 +2,7 @@ mod cache;
 mod companion;
 mod crash;
 mod db;
+mod db_repair;
 mod discord;
 mod error;
 mod fsutil;

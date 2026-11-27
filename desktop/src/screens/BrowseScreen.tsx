@@ -1,7 +1,7 @@
-import { Search, Copy, Download, ExternalLink, FolderInput, MousePointerClick, RefreshCw, SearchX, Star, Check, Users, CloudDownload, ChevronRight } from "lucide-react";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Search, Copy, Download, ExternalLink, FolderInput, MousePointerClick, RefreshCw, SearchX, Star, Check, Users, CloudDownload, ChevronRight, Loader2 } from "lucide-react";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { syncApi } from "../api/sync";
@@ -14,7 +14,7 @@ import { Button, EmptyState, Icon, ModIcon, RowSkeletons, Skeleton, Tag } from "
 import { copyText, modActions } from "../lib/actions";
 import { formatBytes, formatCount, formatDate, formatDateTime } from "../lib/format";
 import { errorText } from "../lib/errors";
-import { useListingRefresh } from "../lib/listing";
+import { useListingProgress, useListingRefresh } from "../lib/listing";
 import { useAccount } from "../lib/sync";
 import { useUi } from "../stores/ui";
 
@@ -74,6 +74,7 @@ function usePackageMenu() {
 
 export function BrowseScreen() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [text, setText] = useState("");
   const [sort, setSort] = useState<SortOrder>("popular");
   const [category, setCategory] = useState("");
@@ -83,6 +84,19 @@ export function BrowseScreen() {
   const status = useQuery({ queryKey: ["listingStatus"], queryFn: api.listingStatus });
   const categories = useQuery({ queryKey: ["categories"], queryFn: api.packageCategories });
   const refresh = useListingRefresh();
+  const progress = useListingProgress();
+  const listRef = useRef<HTMLDivElement>(null);
+  const firstLoad = progress?.stage === "chunks";
+  const loaded = progress && progress.total > 0 && progress.stage !== "store" ? progress.done : null;
+
+  // On the very first download every stored chunk is shown at once. The visible list only
+  // refreshes while it is scrolled to the top, so nothing jumps under the reader.
+  useEffect(() => {
+    if (!firstLoad || !progress?.done) return;
+    queryClient.invalidateQueries({ queryKey: ["listingStatus"] });
+    queryClient.invalidateQueries({ queryKey: ["categories"] });
+    if ((listRef.current?.scrollTop ?? 0) < 40) queryClient.invalidateQueries({ queryKey: ["search"] });
+  }, [firstLoad, progress?.done, queryClient]);
   const packageMenu = usePackageMenu();
 
   const filters = { text: deferredText, categories: category ? [category] : [], sort, includeDeprecated };
@@ -153,6 +167,12 @@ export function BrowseScreen() {
                 count: status.data?.packages ?? 0,
                 when: status.data?.updatedAt ? formatDateTime(status.data.updatedAt) : t("browse.never"),
               })}
+              {loaded !== null && (
+                <span className="ml-2 inline-flex items-center gap-1 text-signal">
+                  <Icon icon={Loader2} size={12} className="animate-spin" />
+                  {t("browse.loadedChunks", { done: loaded, total: progress!.total })}
+                </span>
+              )}
             </span>
             <Button size="sm" onClick={refresh.start} disabled={refresh.running}>
               <Icon icon={RefreshCw} size={13} className={refresh.running ? "animate-spin" : ""} />
@@ -160,7 +180,7 @@ export function BrowseScreen() {
             </Button>
           </div>
         </div>
-        <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
+        <div ref={listRef} className="flex-1 space-y-1.5 overflow-y-auto p-3">
           {(status.isPending || (results.isPending && !listingEmpty)) && <RowSkeletons count={8} />}
           {listingEmpty && (
             <EmptyState

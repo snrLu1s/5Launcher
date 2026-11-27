@@ -5,14 +5,21 @@ import { api } from "../api";
 import i18n from "../i18n";
 import { useUi } from "../stores/ui";
 import { errorText, isCancelled } from "./errors";
-import { runJob } from "./jobs";
+import { runJob, useJobs } from "./jobs";
 
 const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
-const useRefreshState = create<{ running: boolean; setRunning: (running: boolean) => void }>((set) => ({
+const useRefreshState = create<{ running: boolean; jobId: string | null; setRunning: (running: boolean) => void }>((set) => ({
   running: false,
-  setRunning: (running) => set({ running }),
+  jobId: null,
+  setRunning: (running) => set(running ? { running } : { running, jobId: null }),
 }));
+
+/** Chunks stored so far while the listing downloads, for the "8 of 26" indicator. */
+export function useListingProgress() {
+  const jobId = useRefreshState((state) => state.jobId);
+  return useJobs((state) => state.jobs.find((job) => job.id === jobId)?.progress ?? null);
+}
 
 export function useListingRefresh() {
   const queryClient = useQueryClient();
@@ -24,7 +31,10 @@ export function useListingRefresh() {
     }
     setRunning(true);
     try {
-      const result = await runJob(i18n.t("browse.refresh"), api.refreshListing);
+      const result = await runJob(i18n.t("browse.refresh"), (jobId) => {
+        useRefreshState.setState({ jobId });
+        return api.refreshListing(jobId);
+      });
       if (result.changed) {
         await queryClient.invalidateQueries();
       }

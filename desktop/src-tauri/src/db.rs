@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 const MIGRATIONS: &[&str] = &[r#"
 CREATE TABLE settings (
@@ -91,8 +91,31 @@ impl Drop for ConnGuard<'_> {
 }
 
 impl Db {
+    /// Opens the database and heals a damaged listing: first by rebuilding the search index, and if
+    /// the damage goes deeper, by moving profiles and settings into a fresh file (the listing is a
+    /// cache and downloads again).
     pub fn open(path: &Path) -> AppResult<Self> {
+        match Self::open_checked(path) {
+            Ok(Some(db)) => return Ok(db),
+            Ok(None) => {}
+            Err(AppError::Db(err)) if is_damage(&err) => tracing::error!(%err, "database is damaged"),
+            Err(err) => return Err(err),
+        }
+        let kept = crate::db_repair::salvage(path, migrate)?;
+        tracing::warn!(kept = %kept.display(), "rebuilt the database; profiles and settings were carried over");
         Self::init(Connection::open(path)?)
+    }
+
+    fn open_checked(path: &Path) -> AppResult<Option<Self>> {
+        let db = Self::init(Connection::open(path)?)?;
+        let healthy = {
+            let conn = db.conn();
+            crate::db_repair::listing_readable(&conn) || {
+                tracing::warn!("the mod listing cannot be read; rebuilding its search index");
+                crate::db_repair::rebuild_search(&conn).is_ok() && crate::db_repair::listing_readable(&conn)
+            }
+        };
+        Ok(healthy.then_some(db))
     }
 
     #[cfg(test)]
@@ -183,4 +206,16 @@ mod tests {
         handles.into_iter().for_each(|h| h.join().unwrap());
         assert_eq!(db.setting("k3").unwrap().as_deref(), Some("v"));
     }
+}
+
+fn is_damage(err: &rusqlite::Error) -> bool {
+    matches!(
+        err.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+    ) || err.to_string().contains("vtable constructor failed")
+}
+
+#[cfg(test)]
+pub fn migrate_for_repair(conn: &mut Connection) -> AppResult<()> {
+    migrate(conn)
 }

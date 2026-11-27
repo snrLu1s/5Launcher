@@ -12,7 +12,6 @@ import { motion } from "motion/react";
 import { SPRING_FLOW, useDroplet } from "../lib/motion";
 import { useRefraction } from "../lib/refraction";
 import { contextMenuHandler, type MenuItem } from "./ContextMenu";
-import { WindowControls } from "./WindowControls";
 import { openImport } from "./ImportDialog";
 import { Button, Icon, IconButton, Skeleton } from "./ui";
 
@@ -72,10 +71,7 @@ export function Sidebar() {
   return (
     <aside ref={glass.ref} style={glass.style} className="glass flex w-64 shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)]">
       {glass.filter}
-      <div data-tauri-drag-region className="px-4 pb-1 pt-3.5">
-        <WindowControls />
-      </div>
-      <div data-tauri-drag-region className="flex items-center gap-3 px-4 pb-3 pt-2">
+      <div data-tauri-drag-region className="flex items-center gap-3 px-4 pb-3 pt-4">
         <img src="/logo.png" alt="" draggable={false} className="pointer-events-none h-11 w-11 rounded-xl drop-shadow-[var(--accent-glow)]" />
         <div className="pointer-events-none">
           <div className="font-display text-lg font-bold tracking-[0.12em] text-signal glow">5Launcher</div>

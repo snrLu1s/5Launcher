@@ -7,6 +7,8 @@ use flate2::Compression;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use futures_util::StreamExt;
+
 use super::trending;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -74,19 +76,39 @@ pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job)
 
     let chunk_urls: Vec<String> = serde_json::from_slice(&gunzip(&index_gz)?)?;
     let total = chunk_urls.len() as u64;
-    let mut chunks = Vec::with_capacity(chunk_urls.len());
-    for (index, url) in chunk_urls.iter().enumerate() {
-        job.check()?;
-        job.report("download", None, index as u64, total);
-        chunks.push(http.get(url).send().await?.error_for_status()?.bytes().await?);
-    }
+    let requests: Vec<_> = chunk_urls.into_iter().map(|url| fetch_chunk(http.clone(), url)).collect();
+    let mut downloads = futures_util::stream::iter(requests).buffer_unordered(PARALLEL_CHUNKS);
 
-    job.report("store", None, 0, total);
-    let db_path = db_path.to_path_buf();
-    let store_job = job.clone();
-    tokio::task::spawn_blocking(move || store_chunks(&db_path, &chunks, &store_job))
-        .await
-        .map_err(|err| AppError::Other(err.to_string()))??;
+    if stored_count == 0 {
+        // First run: nothing to show yet, so every chunk goes straight into the live tables and the
+        // list fills up while the rest downloads. The UI sorts, so the popular mods land on top.
+        let mut done = 0;
+        job.report("chunks", None, 0, total);
+        while let Some(chunk) = downloads.next().await {
+            job.check()?;
+            let chunk = chunk?;
+            let db_path = db_path.to_path_buf();
+            tokio::task::spawn_blocking(move || store_live(&db_path, &chunk))
+                .await
+                .map_err(|err| AppError::Other(err.to_string()))??;
+            done += 1;
+            job.report("chunks", None, done, total);
+        }
+    } else {
+        // A listing exists: keep showing it and swap the new one in at the end, all at once.
+        let mut chunks = Vec::with_capacity(total as usize);
+        while let Some(chunk) = downloads.next().await {
+            job.check()?;
+            chunks.push(chunk?);
+            job.report("download", None, chunks.len() as u64, total);
+        }
+        job.report("store", None, 0, total);
+        let db_path = db_path.to_path_buf();
+        let store_job = job.clone();
+        tokio::task::spawn_blocking(move || store_chunks(&db_path, &chunks, &store_job))
+            .await
+            .map_err(|err| AppError::Other(err.to_string()))??;
+    }
 
     let packages = package_count(&db.conn())?;
     db.set_setting(LISTING_HASH_KEY, &marker)?;
@@ -146,6 +168,24 @@ fn compact(conn: &Connection) -> AppResult<()> {
 }
 
 const STAGING_SUFFIX: &str = "_next";
+/// Thunderstore's CDN is fast; a few chunks at a time keeps the first ones arriving quickly.
+const PARALLEL_CHUNKS: usize = 6;
+
+async fn fetch_chunk(http: reqwest::Client, url: String) -> AppResult<bytes::Bytes> {
+    Ok(http.get(url).send().await?.error_for_status()?.bytes().await?)
+}
+
+/// One chunk straight into the live tables, in its own short transaction, for the first download.
+fn store_live(db_path: &Path, chunk: &[u8]) -> AppResult<()> {
+    let mut writer = Connection::open(db_path)?;
+    writer.busy_timeout(std::time::Duration::from_secs(30))?;
+    let packages: Vec<RawPackage> = serde_json::from_slice(&gunzip(chunk)?)?;
+    let tx = writer.transaction()?;
+    insert_packages(&tx, &packages, "")?;
+    trending::record(&tx, trending::today())?;
+    tx.commit()?;
+    Ok(())
+}
 
 /// Copies the live tables' definitions so the staging tables can never drift from the migrations.
 fn create_staging_tables(conn: &Connection) -> AppResult<()> {
@@ -654,5 +694,25 @@ mod tests {
         trending::record(&conn, 1_060).unwrap();
         // The count did not move on day 1060: no new row, and day 1028 becomes the baseline.
         assert_eq!(rows(&conn), 32);
+    }
+
+    #[test]
+    fn first_load_shows_each_chunk_at_once_and_a_later_refresh_swaps_cleanly() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launcher.db");
+        let db = Db::open(&path).unwrap();
+        let job = Job::detached();
+        let find = |db: &Db, text: &str| search(&db.conn(), &SearchQuery { text: text.into(), limit: 10, ..Default::default() }).unwrap().total;
+
+        store_live(&path, &gzip_chunk(&[raw("A-MoreCompany", "x", &[], 1)])).unwrap();
+        assert_eq!(find(&db, "morecomp"), 1, "the first chunk is searchable before the rest arrives");
+        store_live(&path, &gzip_chunk(&[raw("B-LateCompany", "y", &[], 1)])).unwrap();
+        assert_eq!(find(&db, "company"), 2);
+
+        store_chunks(&path, &[gzip_chunk(&[raw("A-MoreCompany", "x", &[], 1), raw("C-Suits", "z", &[], 1)])], &job).unwrap();
+        store_chunks(&path, &[gzip_chunk(&[raw("A-MoreCompany", "x", &[], 1), raw("C-Suits", "z", &[], 1)])], &job).unwrap();
+        assert_eq!(find(&db, "suits"), 1);
+        assert_eq!(find(&db, "latecomp"), 0);
+        assert!(crate::db_repair::listing_readable(&db.conn()));
     }
 }

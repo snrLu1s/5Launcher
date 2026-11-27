@@ -8,8 +8,8 @@ import { SPRING } from "../lib/motion";
 const appWindow = getCurrentWindow();
 
 /**
- * macOS-style traffic lights. The glyphs only appear while the group is hovered, and the lights
- * turn grey when the window is not focused, like on a Mac.
+ * macOS-style lights in the Windows order: minimize, maximize, close (rightmost). The glyphs only
+ * appear while the group is hovered, and the lights turn grey when the window is not focused.
  */
 export function WindowControls() {
   const { t } = useTranslation();
@@ -30,7 +30,6 @@ export function WindowControls() {
 
   return (
     <div className="group/lights flex items-center gap-2">
-      <Light color="#ff5f57" glyph={X} label={t("window.close")} focused={focused} onClick={() => appWindow.close()} />
       <Light color="#febc2e" glyph={Minus} label={t("window.minimize")} focused={focused} onClick={() => appWindow.minimize()} />
       <Light
         color="#28c840"
@@ -39,6 +38,7 @@ export function WindowControls() {
         focused={focused}
         onClick={() => appWindow.toggleMaximize()}
       />
+      <Light color="#ff5f57" glyph={X} label={t("window.close")} focused={focused} onClick={() => appWindow.close()} />
     </div>
   );
 }

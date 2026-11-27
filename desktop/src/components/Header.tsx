@@ -8,6 +8,7 @@ import { type Screen, useUi } from "../stores/ui";
 import { Segmented } from "./Segmented";
 import { useProfiles } from "./Sidebar";
 import { Button, IconButton } from "./ui";
+import { WindowControls } from "./WindowControls";
 
 const TABS: { value: Screen; icon: typeof Layers }[] = [
   { value: "mods", icon: Layers },
@@ -38,9 +39,11 @@ export function Header() {
   return (
     <header ref={glass.ref} style={glass.style} data-tauri-drag-region className="glass flex items-center gap-2 rounded-full px-1.5 py-1.5">
       {glass.filter}
-      <nav data-tauri-drag-region className="flex-1">
+      <nav>
         <Segmented items={items} value={screen} onChange={setScreen} />
       </nav>
+      {/* Empty space in the bar moves the window; a double click maximizes it. */}
+      <div data-tauri-drag-region className="h-10 flex-1 self-stretch" />
       <IconButton
         icon={Gamepad2}
         label={t("play.vanillaHint")}
@@ -58,6 +61,9 @@ export function Header() {
       >
         {run ? (run.running ? t("play.inGame") : t("play.starting")) : t("play.play")}
       </Button>
+      <div className="pl-1.5 pr-2">
+        <WindowControls />
+      </div>
     </header>
   );
 }

@@ -103,7 +103,8 @@
     "perWeek": "this week",
     "perMonth": "this month",
     "historyPending": "Download history is still being collected — showing mods updated in the last {{days}} days, by total downloads.",
-    "historyPendingHint": "The launcher remembers the counters on every mod list refresh; after a week (month) this sort becomes exact."
+    "historyPendingHint": "The launcher remembers the counters on every mod list refresh; after a week (month) this sort becomes exact.",
+    "loadedChunks": "loaded {{done}} of {{total}}"
   },
   "plan": {
     "title": "What will change",
@@ -130,7 +131,8 @@
       "store": "Saving",
       "prepare": "Preparing",
       "extract": "Extracting",
-      "apply": "Applying changes"
+      "apply": "Applying changes",
+      "chunks": "Loading mods"
     }
   },
   "group": {
