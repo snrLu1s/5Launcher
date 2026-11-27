@@ -3,6 +3,7 @@ import type {
   Account,
   ConfigMarks,
   GroupDetails,
+  GroupEvent,
   HistoryItem,
   MemberState,
   Proposal,
@@ -32,7 +33,9 @@ export const syncApi = {
   publish: (groupId: string, message: string) => invoke<number>("sync_publish", { groupId, message }),
   history: (groupId: string) => invoke<HistoryItem[]>("sync_history", { groupId }),
 
-  heartbeat: (groupId: string, playing: boolean) => invoke<void>("sync_heartbeat", { groupId, playing }),
+  heartbeat: (groupId: string, playing: boolean, seenEvent: number | null) =>
+    invoke<{ latestEvent: number; unread: number } | null>("sync_heartbeat", { groupId, playing, seenEvent }),
+  events: (groupId: string, before: number | null) => invoke<GroupEvent[]>("sync_events", { groupId, before }),
   presence: (groupId: string) => invoke<MemberState[]>("sync_presence", { groupId }),
 
   proposals: (groupId: string) => invoke<Proposal[]>("sync_proposals", { groupId }),

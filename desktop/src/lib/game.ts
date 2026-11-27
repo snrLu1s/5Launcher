@@ -8,6 +8,7 @@ import { systemApi } from "../api/system";
 import type { Account, CrashReport, GameRun } from "../api/types";
 import { useProfiles } from "../components/Sidebar";
 import { useUi } from "../stores/ui";
+import { beat } from "./feed";
 import { useAccount } from "./sync";
 
 interface GameState {
@@ -40,7 +41,7 @@ export function useGameWatch() {
     const stop = listen<GameRun>("game://state", ({ payload }) => {
       useGame.setState({ run: payload.exited ? null : payload });
       const account = queryClient.getQueryData<Account | null>(["account"]);
-      account?.groups.forEach((group) => syncApi.heartbeat(group.id, payload.running).catch(() => {}));
+      account?.groups.forEach((group) => beat(group.id, queryClient).catch(() => {}));
       if (payload.exited && payload.startedAt && payload.profileId) {
         const profileId = payload.profileId;
         queryClient.invalidateQueries({ queryKey: ["crash", profileId] });

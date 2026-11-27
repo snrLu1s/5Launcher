@@ -9,7 +9,7 @@ import i18n from "../i18n";
 import { useUi } from "../stores/ui";
 import { refreshProfiles } from "./actions";
 import { errorText, isCancelled } from "./errors";
-import { isPlaying } from "./game";
+import { beat } from "./feed";
 import { runJob } from "./jobs";
 
 const HEARTBEAT_MS = 60_000;
@@ -18,10 +18,9 @@ const CHECK_MS = 5 * 60_000;
 /** After the bound profile changed: re-read everything derived from it and tell the group right away. */
 export function afterSync(queryClient: QueryClient, groupId: string, profileId?: string | null) {
   refreshProfiles(queryClient, profileId ?? undefined);
-  for (const key of ["syncStatus", "group", "presence", "history"]) queryClient.invalidateQueries({ queryKey: [key, groupId] });
+  for (const key of ["syncStatus", "group", "presence", "events"]) queryClient.invalidateQueries({ queryKey: [key, groupId] });
   queryClient.invalidateQueries({ queryKey: ["account"] });
-  syncApi
-    .heartbeat(groupId, isPlaying())
+  beat(groupId, queryClient)
     .then(() => queryClient.invalidateQueries({ queryKey: ["presence", groupId] }))
     .catch(() => {});
 }
@@ -105,11 +104,11 @@ export function useSyncBackground() {
 
   useEffect(() => {
     if (!account || !groupIds) return;
-    const beat = () => account.groups.forEach((group) => syncApi.heartbeat(group.id, isPlaying()).catch(() => {}));
+    const beatAll = () => account.groups.forEach((group) => beat(group.id, queryClient).catch(() => {}));
     const check = () => checkGroups(account, queryClient);
-    beat();
+    beatAll();
     check();
-    const heartbeat = setInterval(beat, HEARTBEAT_MS);
+    const heartbeat = setInterval(beatAll, HEARTBEAT_MS);
     const checker = setInterval(check, CHECK_MS);
     return () => {
       clearInterval(heartbeat);

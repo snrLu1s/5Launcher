@@ -26,3 +26,18 @@ export function formatDateTime(unixSeconds: number): string {
     new Date(unixSeconds * 1000),
   );
 }
+
+const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["minute", 60],
+  ["hour", 3600],
+  ["day", 86_400],
+];
+
+/** "5 мин назад" for the last week, a date after that. */
+export function formatRelative(unixSeconds: number): string {
+  const ago = Math.max(0, Date.now() / 1000 - unixSeconds);
+  if (ago < 60) return i18n.t("time.justNow");
+  if (ago > 7 * 86_400) return formatDateTime(unixSeconds);
+  const [unit, size] = [...STEPS].reverse().find(([, seconds]) => ago >= seconds)!;
+  return new Intl.RelativeTimeFormat(i18n.language, { numeric: "auto", style: "short" }).format(-Math.floor(ago / size), unit);
+}

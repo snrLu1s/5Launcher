@@ -170,6 +170,7 @@ pub fn run() {
             sync::sync_publish_preview,
             sync::sync_publish,
             sync::sync_history,
+            sync::sync_events,
             sync::sync_heartbeat,
             sync::sync_presence,
             sync::sync_proposals,

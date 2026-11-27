@@ -366,3 +366,23 @@ export interface DiscordPresence {
   startedAt: number | null;
   button: string | null;
 }
+
+export interface FeedDiff {
+  added: { id: string; version: string }[];
+  removed: { id: string; version: string }[];
+  updated: { id: string; from: string; to: string }[];
+  toggled: { id: string; enabled: boolean }[];
+  configs: string[];
+  counts: { added: number; removed: number; updated: number; toggled: number; configs: number };
+}
+
+export type GroupEventData =
+  | { kind: "created"; data: { name: string } }
+  | { kind: "joined" | "left"; data: Record<string, never> }
+  | { kind: "removed"; data: { targetId: string; targetName: string } }
+  | { kind: "role"; data: { targetId: string; targetName: string; role: "admin" | "member" } }
+  | { kind: "published"; data: FeedDiff & { rev: number; message: string } }
+  | { kind: "proposed"; data: { proposalId: string; packageId: string; version: string; note: string } }
+  | { kind: "resolved"; data: { proposalId: string; packageId: string; version: string; approved: boolean; up: number; down: number } };
+
+export type GroupEvent = GroupEventData & { id: number; actorId: string; actor: string; createdAt: number };

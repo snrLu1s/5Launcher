@@ -206,8 +206,7 @@
       "approved": "approved",
       "rejected": "rejected"
     },
-    "proposeHint": "To propose a mod: right-click it on the Thunderstore tab → Propose to group.",
-    "history": "Revision history"
+    "proposeHint": "To propose a mod: right-click it on the Thunderstore tab → Propose to group."
   },
   "logs": {
     "launcherLogs": "Launcher logs",
@@ -472,5 +471,25 @@
     "vanilla": "Playing without mods",
     "group": "group {{name}}",
     "button": "Get 5Launcher"
+  },
+  "feed": {
+    "title": "Feed",
+    "empty": "Nothing has happened yet.",
+    "someone": "Someone",
+    "created": "created the group “{{name}}”",
+    "joined": "joined the group",
+    "left": "left the group",
+    "removed": "removed {{name}}",
+    "promoted": "made {{name}} an admin",
+    "demoted": "made {{name}} a member",
+    "published": "published revision #{{rev}}",
+    "proposed": "proposed {{id}} {{version}}",
+    "approved": "approved {{id}} (▲{{up}} ▼{{down}})",
+    "rejected": "rejected {{id}} (▲{{up}} ▼{{down}})",
+    "more_one": "and {{count}} more change",
+    "more_other": "and {{count}} more changes"
+  },
+  "time": {
+    "justNow": "just now"
   }
 }

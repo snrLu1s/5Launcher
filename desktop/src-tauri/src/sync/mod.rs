@@ -446,14 +446,33 @@ pub async fn sync_history(state: State<'_, AppState>, group_id: String) -> AppRe
     Ok(client(&state, true)?.get(&format!("/v1/groups/{group_id}/revisions")).await?.unwrap_or_default())
 }
 
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedState {
+    pub latest_event: i64,
+    pub unread: i64,
+}
+
+/// `seen_event` is the newest feed event this device has shown; the answer says how many came after it.
 #[tauri::command]
-pub async fn sync_heartbeat(state: State<'_, AppState>, group_id: String, playing: bool) -> AppResult<()> {
-    let Some((profile_id, _)) = bound_profile(&state, &group_id)? else { return Ok(()) };
+pub async fn sync_heartbeat(
+    state: State<'_, AppState>,
+    group_id: String,
+    playing: bool,
+    seen_event: Option<i64>,
+) -> AppResult<Option<FeedState>> {
+    let Some((profile_id, _)) = bound_profile(&state, &group_id)? else { return Ok(None) };
     let lock = Lock::read(&state.paths.profile(&profile_id))?;
     let status = if playing { "playing" } else { "online" };
-    client(&state, true)?
-        .call(Method::PUT, &format!("/v1/groups/{group_id}/presence"), &json!({ "status": status, "lock": lock }))
-        .await
+    let body = json!({ "status": status, "lock": lock, "seenEvent": seen_event });
+    client(&state, true)?.send(Method::PUT, &format!("/v1/groups/{group_id}/presence"), Some(&body)).await
+}
+
+/// One page of the group feed, newest first. Events are passed through as the server shapes them.
+#[tauri::command]
+pub async fn sync_events(state: State<'_, AppState>, group_id: String, before: Option<i64>) -> AppResult<Vec<serde_json::Value>> {
+    let query = before.map(|id| format!("?before={id}")).unwrap_or_default();
+    Ok(client(&state, true)?.get(&format!("/v1/groups/{group_id}/events{query}")).await?.unwrap_or_default())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -5,6 +5,7 @@ import { syncApi } from "../api/sync";
 import type { Account, GroupDetails, GroupMember, MemberState, Proposal, PublishPreview } from "../api/types";
 import { confirmAction } from "../components/Dialogs";
 import { DiffList, DiffSummary } from "../components/DiffView";
+import { GroupFeed } from "../components/GroupFeed";
 import { requestInstall } from "../components/InstallDialog";
 import { useProfiles } from "../components/Sidebar";
 import { Button, Card, EmptyState, Modal, RowSkeletons, SectionTitle, Tag } from "../components/ui";
@@ -267,7 +268,7 @@ function GroupPanel({ groupId, account }: { groupId: string; account: Account })
       <BuildCard details={details.data} canEdit={canEdit} />
       <MembersCard details={details.data} account={account} />
       <ProposalsCard groupId={groupId} profileId={details.data.profileId} canEdit={canEdit} />
-      <HistoryCard groupId={groupId} />
+      <GroupFeed groupId={groupId} />
     </div>
   );
 }
@@ -627,28 +628,6 @@ function ProposalsCard({ groupId, profileId, canEdit }: { groupId: string; profi
         ))}
       </div>
       <p className="mt-3 text-xs text-ink-faint">{t("group.proposeHint")}</p>
-    </Card>
-  );
-}
-
-function HistoryCard({ groupId }: { groupId: string }) {
-  const { t } = useTranslation();
-  const history = useQuery({ queryKey: ["history", groupId], queryFn: () => syncApi.history(groupId) });
-  if (!history.data?.length) return null;
-  return (
-    <Card className="p-5">
-      <SectionTitle>{t("group.history")}</SectionTitle>
-      <div className="space-y-1 text-sm">
-        {history.data.map((item) => (
-          <div key={item.rev} className="flex gap-3">
-            <span className="w-12 text-signal">#{item.rev}</span>
-            <span className="w-36 text-ink-dim">{formatDateTime(item.createdAt)}</span>
-            <span className="w-28 truncate text-ink">{item.author}</span>
-            <span className="min-w-0 flex-1 truncate text-ink-dim">{item.message}</span>
-            <span className="text-xs text-phosphor-dim">{item.lockHash.slice(0, 8)}</span>
-          </div>
-        ))}
-      </div>
     </Card>
   );
 }

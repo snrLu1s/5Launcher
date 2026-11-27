@@ -1,6 +1,7 @@
 import { validateConfigSet } from "./configs";
 import { inviteCode, newId, randomToken, sha256 } from "./crypto";
 import { ApiError, badRequest, errorResponse, forbidden, json, notFound, now, readJson, text } from "./http";
+import { diffBuilds, logEvent } from "./events";
 import { validateLock, type Lock } from "./lock";
 
 export interface Env {
@@ -26,6 +27,13 @@ type Handler = (context: Context) => Promise<Response>;
 const ONLINE_SECONDS = 150;
 const LINK_CODE_SECONDS = 10 * 60;
 const HISTORY_LIMIT = 20;
+const FEED_PAGE = 30;
+const UNREAD_CAP = 99;
+
+async function nicknameOf(env: Env, userId: string) {
+  const row = await env.DB.prepare("SELECT nickname FROM users WHERE id = ?1").bind(userId).first<{ nickname: string }>();
+  return row?.nickname ?? "";
+}
 
 /** Fixed one-minute window per key, stored in D1 so it holds across isolates. */
 async function rateLimit(env: Env, key: string, limit: number, windowSeconds = 60) {
@@ -176,6 +184,7 @@ const createGroup: Handler = async (context) => {
       caller.userId,
       now(),
     ),
+    ...logEvent(context.env.DB, groupId, caller.userId, "created", { name }, now()),
   ]);
   return json(await groupView(context.env, groupId, "owner"), 201);
 };
@@ -186,9 +195,12 @@ const joinGroup: Handler = async (context) => {
   const code = text(body.code, "code", { max: 16 }).toUpperCase();
   const group = await context.env.DB.prepare("SELECT id FROM groups WHERE invite_code = ?1").bind(code).first<{ id: string }>();
   if (!group) throw notFound("No group with this invite code.");
-  await context.env.DB.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at) VALUES (?1, ?2, 'member', ?3)")
+  const inserted = await context.env.DB.prepare(
+    "INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at) VALUES (?1, ?2, 'member', ?3)",
+  )
     .bind(group.id, caller.userId, now())
     .run();
+  if (inserted.meta.changes > 0) await context.env.DB.batch(logEvent(context.env.DB, group.id, caller.userId, "joined", {}, now()));
   return json(await groupView(context.env, group.id, await membership(context.env, group.id, caller.userId)));
 };
 
@@ -214,7 +226,10 @@ const setRole: Handler = async (context) => {
   if (body.role !== "admin" && body.role !== "member") throw badRequest("role must be admin or member.");
   if (user === caller.userId) throw badRequest("The owner cannot change their own role.");
   await membership(context.env, group, user);
-  await context.env.DB.prepare("UPDATE members SET role = ?1 WHERE group_id = ?2 AND user_id = ?3").bind(body.role, group, user).run();
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE members SET role = ?1 WHERE group_id = ?2 AND user_id = ?3").bind(body.role, group, user),
+    ...logEvent(context.env.DB, group, caller.userId, "role", { targetId: user, targetName: await nicknameOf(context.env, user), role: body.role }, now()),
+  ]);
   return json(await groupView(context.env, group, "owner"));
 };
 
@@ -230,6 +245,9 @@ const removeMember: Handler = async (context) => {
   await context.env.DB.batch([
     context.env.DB.prepare("DELETE FROM members WHERE group_id = ?1 AND user_id = ?2").bind(group, user),
     context.env.DB.prepare("DELETE FROM presence WHERE group_id = ?1 AND user_id = ?2").bind(group, user),
+    ...(user === caller.userId
+      ? logEvent(context.env.DB, group, caller.userId, "left", {}, now())
+      : logEvent(context.env.DB, group, caller.userId, "removed", { targetId: user, targetName: await nicknameOf(context.env, user) }, now())),
   ]);
   return new Response(null, { status: 204 });
 };
@@ -314,13 +332,19 @@ const publishRevision: Handler = async (context) => {
     .first();
   if (!claimed) throw new ApiError(409, "conflict", "The group build changed in the meantime. Sync and try again.");
 
+  const previous = body.baseRev > 0 ? await revisionView(context.env, groupId, body.baseRev) : null;
+  const hashes = new Map<string, string>();
+  for (const [path, text] of configs) hashes.set(path, await sha256(text));
+  const diff = diffBuilds(previous?.lock ?? null, lock, new Map((previous?.configs ?? []).map((c) => [c.path, c.hash])), hashes);
+
   const statements = [
     context.env.DB.prepare(
       "INSERT INTO revisions (group_id, rev, lock_json, lock_hash, author_id, message, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     ).bind(groupId, rev, JSON.stringify(lock), lock.hash, caller.userId, message, now()),
+    ...logEvent(context.env.DB, groupId, caller.userId, "published", { rev, message, ...diff }, now()),
   ];
   for (const [path, text] of configs) {
-    const hash = await sha256(text);
+    const hash = hashes.get(path)!;
     statements.push(
       context.env.DB.prepare("INSERT OR IGNORE INTO config_blobs (group_id, hash, body) VALUES (?1, ?2, ?3)").bind(groupId, hash, text),
       context.env.DB.prepare("INSERT INTO revision_configs (group_id, rev, path, hash) VALUES (?1, ?2, ?3, ?4)").bind(groupId, rev, path, hash),
@@ -339,7 +363,7 @@ const putPresence: Handler = async (context) => {
   const caller = await authenticate(context);
   const groupId = context.params.group;
   await membership(context.env, groupId, caller.userId);
-  const body = await readJson<{ status?: unknown; lock?: unknown }>(context.request);
+  const body = await readJson<{ status?: unknown; lock?: unknown; seenEvent?: unknown }>(context.request);
   const status = body.status === "playing" ? "playing" : "online";
   const lock = await validateLock(body.lock);
   const mods = lock.mods.map(({ id, version, enabled }) => ({ id, version, enabled }));
@@ -350,7 +374,35 @@ const putPresence: Handler = async (context) => {
   )
     .bind(groupId, caller.userId, status, lock.hash, JSON.stringify(mods), now())
     .run();
-  return new Response(null, { status: 204 });
+  return json(await feedState(context.env, groupId, caller.userId, body.seenEvent));
+};
+
+/** Unread = events by others after the last one this device has shown. Older clients send nothing. */
+async function feedState(env: Env, groupId: string, userId: string, seen: unknown) {
+  const latest = await env.DB.prepare("SELECT MAX(id) AS id FROM events WHERE group_id = ?1").bind(groupId).first<{ id: number | null }>();
+  if (typeof seen !== "number") return { latestEvent: latest?.id ?? 0, unread: 0 };
+  const unread = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM (SELECT 1 FROM events WHERE group_id = ?1 AND id > ?2 AND actor_id != ?3 LIMIT ?4)",
+  )
+    .bind(groupId, seen, userId, UNREAD_CAP)
+    .first<{ n: number }>();
+  return { latestEvent: latest?.id ?? 0, unread: unread?.n ?? 0 };
+}
+
+/** Newest first, paged by id: `before` is the smallest id the client already has. */
+const groupEvents: Handler = async (context) => {
+  const caller = await authenticate(context);
+  const groupId = context.params.group;
+  await membership(context.env, groupId, caller.userId);
+  const before = Number(context.url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
+  const rows = await context.env.DB.prepare(
+    `SELECT e.id, e.kind, e.actor_id AS actorId, COALESCE(u.nickname, '') AS actor, e.data_json, e.created_at AS createdAt
+     FROM events e LEFT JOIN users u ON u.id = e.actor_id
+     WHERE e.group_id = ?1 AND e.id < ?2 ORDER BY e.id DESC LIMIT ?3`,
+  )
+    .bind(groupId, before, FEED_PAGE)
+    .all<{ id: number; kind: string; actorId: string; actor: string; data_json: string; createdAt: number }>();
+  return json(rows.results.map(({ data_json, ...event }) => ({ ...event, data: JSON.parse(data_json) })));
 };
 
 const getPresence: Handler = async (context) => {
@@ -410,6 +462,7 @@ const createProposal: Handler = async (context) => {
       "INSERT INTO proposals (id, group_id, author_id, package_id, version, note, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'open', ?7)",
     ).bind(id, groupId, caller.userId, packageId, version, note, now()),
     context.env.DB.prepare("INSERT INTO votes (proposal_id, user_id, value) VALUES (?1, ?2, 1)").bind(id, caller.userId),
+    ...logEvent(context.env.DB, groupId, caller.userId, "proposed", { proposalId: id, packageId, version, note }, now()),
   ]);
   return json({ id }, 201);
 };
@@ -448,9 +501,29 @@ const resolveProposal: Handler = async (context) => {
   if (!canEditBuild(await membership(context.env, proposal.group_id, caller.userId))) throw forbidden();
   const body = await readJson<{ approve?: unknown }>(context.request);
   if (typeof body.approve !== "boolean") throw badRequest("approve must be true or false.");
-  await context.env.DB.prepare("UPDATE proposals SET status = ?1, resolved_by = ?2 WHERE id = ?3")
-    .bind(body.approve ? "approved" : "rejected", caller.userId, context.params.proposal)
-    .run();
+  const details = await context.env.DB.prepare(
+    `SELECT package_id AS packageId, version,
+       (SELECT COUNT(*) FROM votes WHERE proposal_id = ?1 AND value = 1) AS up,
+       (SELECT COUNT(*) FROM votes WHERE proposal_id = ?1 AND value = -1) AS down
+     FROM proposals WHERE id = ?1`,
+  )
+    .bind(context.params.proposal)
+    .first<{ packageId: string; version: string; up: number; down: number }>();
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE proposals SET status = ?1, resolved_by = ?2 WHERE id = ?3").bind(
+      body.approve ? "approved" : "rejected",
+      caller.userId,
+      context.params.proposal,
+    ),
+    ...logEvent(
+      context.env.DB,
+      proposal.group_id,
+      caller.userId,
+      "resolved",
+      { proposalId: context.params.proposal, approved: body.approve, ...details },
+      now(),
+    ),
+  ]);
   return new Response(null, { status: 204 });
 };
 
@@ -472,6 +545,7 @@ const routes: [string, string, Handler][] = [
   ["GET", "/v1/groups/:group/revisions/:rev/configs", revisionConfigs],
   ["PUT", "/v1/groups/:group/presence", putPresence],
   ["GET", "/v1/groups/:group/presence", getPresence],
+  ["GET", "/v1/groups/:group/events", groupEvents],
   ["GET", "/v1/groups/:group/proposals", listProposals],
   ["POST", "/v1/groups/:group/proposals", createProposal],
   ["PUT", "/v1/proposals/:proposal/vote", vote],

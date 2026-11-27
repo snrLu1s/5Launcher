@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, type Env } from "../src/index";
+import { logEvent } from "../src/events";
 import { hashMods } from "../src/lock";
 import { createD1 } from "./d1";
 
@@ -141,7 +142,8 @@ describe("presence and proposals", () => {
     const group = (await call("POST", "/v1/groups", owner.token, { name: "G" })).body;
     const build = lock([["A-LateCompany", "1.0.3"]]);
     const put = await call("PUT", `/v1/groups/${group.id}/presence`, owner.token, { status: "playing", lock: build });
-    expect(put.status).toBe(204);
+    expect(put.status).toBe(200);
+    expect(put.body.unread).toBe(0);
     const presence = (await call("GET", `/v1/groups/${group.id}/presence`, owner.token)).body;
     expect(presence[0]).toMatchObject({ nickname: "Owner", status: "playing", online: true });
     expect(presence[0].mods).toEqual([{ id: "A-LateCompany", version: "1.0.3", enabled: true }]);
@@ -164,6 +166,79 @@ describe("presence and proposals", () => {
     expect((await call("POST", `/v1/proposals/${proposal.id}/resolve`, member.token, { approve: true })).status).toBe(403);
     expect((await call("POST", `/v1/proposals/${proposal.id}/resolve`, owner.token, { approve: true })).status).toBe(204);
     expect((await call("PUT", `/v1/proposals/${proposal.id}/vote`, member.token, { value: 1 })).status).toBe(400);
+  });
+});
+
+describe("group feed", () => {
+  it("records what happened, with the build diff, newest first", async () => {
+    const owner = await user("Owner");
+    const friend = await user("Friend");
+    const group = (await call("POST", "/v1/groups", owner.token, { name: "G" })).body;
+    await call("POST", "/v1/groups/join", friend.token, { code: group.inviteCode });
+    await call("POST", "/v1/groups/join", friend.token, { code: group.inviteCode });
+    await call("POST", `/v1/groups/${group.id}/revisions`, owner.token, {
+      baseRev: 0,
+      lock: lock([["A-Keep", "1.0.0"], ["A-Old", "2.0.0"], ["A-Off", "1.0.0"]]),
+      configs: { "a.cfg": "x = 1" },
+    });
+    await call("POST", `/v1/groups/${group.id}/revisions`, owner.token, {
+      baseRev: 1,
+      lock: lock([["A-Keep", "1.1.0"], ["A-New", "0.1.0"], ["A-Off", "1.0.0", false]]),
+      configs: { "a.cfg": "x = 2", "b.cfg": "y = 1" },
+      message: "update",
+    });
+    await call("PATCH", `/v1/groups/${group.id}/members/${friend.userId}`, owner.token, { role: "admin" });
+    const proposal = (await call("POST", `/v1/groups/${group.id}/proposals`, friend.token, { packageId: "A-Suits", version: "1.0.0" })).body;
+    await call("PUT", `/v1/proposals/${proposal.id}/vote`, owner.token, { value: -1 });
+    await call("POST", `/v1/proposals/${proposal.id}/resolve`, owner.token, { approve: false });
+    await call("DELETE", `/v1/groups/${group.id}/members/${friend.userId}`, friend.token);
+
+    const feed = (await call("GET", `/v1/groups/${group.id}/events`, owner.token)).body;
+    expect(feed.map((e: { kind: string }) => e.kind)).toEqual([
+      "left", "resolved", "proposed", "role", "published", "published", "joined", "created",
+    ]);
+    expect(feed[0].actor).toBe("Friend");
+    expect(feed[1].data).toMatchObject({ approved: false, packageId: "A-Suits", up: 1, down: 1 });
+    expect(feed[3].data).toMatchObject({ targetName: "Friend", role: "admin" });
+    expect(feed[4].data).toMatchObject({
+      rev: 2,
+      message: "update",
+      added: [{ id: "A-New", version: "0.1.0" }],
+      removed: [{ id: "A-Old", version: "2.0.0" }],
+      updated: [{ id: "A-Keep", from: "1.0.0", to: "1.1.0" }],
+      toggled: [{ id: "A-Off", enabled: false }],
+      configs: ["a.cfg", "b.cfg"],
+    });
+    expect(feed[5].data.counts).toMatchObject({ added: 3, configs: 1 });
+  });
+
+  it("pages by id, counts unread events by others, and keeps the last 500", async () => {
+    const owner = await user("Owner");
+    const group = (await call("POST", "/v1/groups", owner.token, { name: "G" })).body;
+    const presence = (token: string, seenEvent?: number) =>
+      call("PUT", `/v1/groups/${group.id}/presence`, token, { lock: lock([]), seenEvent });
+
+    const friends = [];
+    for (let i = 0; i < 3; i++) {
+      const friend = await user(`F${i}`);
+      await call("POST", "/v1/groups/join", friend.token, { code: group.inviteCode });
+      friends.push(friend);
+    }
+    const first = (await presence(owner.token, 0)).body;
+    expect(first.unread).toBe(3);
+    expect((await presence(owner.token, first.latestEvent)).body.unread).toBe(0);
+    // Your own actions are never unread.
+    expect((await presence(friends[2].token, first.latestEvent - 1)).body.unread).toBe(0);
+
+    const page = (await call("GET", `/v1/groups/${group.id}/events`, owner.token)).body;
+    const older = (await call("GET", `/v1/groups/${group.id}/events?before=${page[1].id}`, owner.token)).body;
+    expect(older.map((e: { id: number }) => e.id)).toEqual(page.slice(2).map((e: { id: number }) => e.id));
+
+    // Writes are rate limited per device, so the filler goes straight to the database.
+    for (let i = 0; i < 520; i++) await env.DB.batch(logEvent(env.DB, group.id, owner.userId, "joined", {}, i));
+    const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE group_id = ?1").bind(group.id).first<{ n: number }>())!.n;
+    expect(count).toBe(500);
+    expect((await call("GET", `/v1/groups/${group.id}/events`, friends[2].token)).status).toBe(200);
   });
 });
 
