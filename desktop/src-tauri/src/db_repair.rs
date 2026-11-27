@@ -80,8 +80,9 @@ pub fn repair_launcher(
         migrate(&mut conn)?;
         if conn.execute("ATTACH DATABASE ?1 AS old", [path.to_string_lossy()]).is_ok() {
             for table in KEEP {
-                // Through the table itself, so a broken index does not stop the copy.
-                let copied = conn.execute(&format!("INSERT OR IGNORE INTO main.{table} SELECT * FROM old.{table} NOT INDEXED"), []);
+                // Read through the table itself. The WHERE clause matters: without it SQLite copies a
+                // same-shaped table by moving its index entries over verbatim, damage included.
+                let copied = conn.execute(&format!("INSERT OR IGNORE INTO main.{table} SELECT * FROM old.{table} NOT INDEXED WHERE 1"), []);
                 if let Err(err) = copied {
                     tracing::warn!(table, %err, "could not read a table from the damaged launcher.db");
                 }
@@ -127,7 +128,7 @@ fn backups_newest_first(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
 }
 
 fn newest_backup(dir: &Path) -> Option<PathBuf> {
-    backups_newest_first(dir).into_iter().next().map(|(path, _)| path)
+    backups_newest_first(dir).into_iter().map(|(path, _)| path).find(|path| healthy(path, true))
 }
 
 /// `VACUUM INTO` writes a consistent, compact copy even while the app is using the file.
@@ -218,6 +219,44 @@ mod tests {
         assert!(healthy(&files.launcher, true));
         let name: String = db.conn().query_row("SELECT name FROM profiles WHERE id = 'p1'", [], |r| r.get(0)).unwrap();
         assert_eq!(name, "Default");
+    }
+
+    /// The damage seen in the wild: the table is readable, but its index still lists a key the table
+    /// no longer has. Made by hiding the index from SQLite while a row is deleted.
+    #[test]
+    fn a_launcher_db_with_a_stray_index_is_rebuilt_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = files(dir.path());
+        let db = Db::open(&files).unwrap();
+        db.set_setting("game_dir", "C:/LC").unwrap();
+        db.set_setting("gone", "1").unwrap();
+        db.conn().execute("INSERT INTO profiles (id, name, created_at) VALUES ('p1', 'Default', 0)", []).unwrap();
+        settle(db);
+        let (sql, root): (String, i64) = {
+            let conn = Connection::open(&files.launcher).unwrap();
+            let sql = conn.query_row("SELECT sql FROM sqlite_master WHERE name = 'settings'", [], |r| r.get(0)).unwrap();
+            let root = conn.query_row("SELECT rootpage FROM sqlite_master WHERE name = 'sqlite_autoindex_settings_1'", [], |r| r.get(0)).unwrap();
+            conn.execute_batch(
+                "PRAGMA writable_schema = ON;
+                 UPDATE sqlite_master SET sql = 'CREATE TABLE settings (key TEXT, value TEXT NOT NULL)' WHERE name = 'settings';
+                 DELETE FROM sqlite_master WHERE name = 'sqlite_autoindex_settings_1';",
+            )
+            .unwrap();
+            (sql, root)
+        };
+        Connection::open(&files.launcher).unwrap().execute("DELETE FROM settings WHERE key = 'gone'", []).unwrap();
+        {
+            let conn = Connection::open(&files.launcher).unwrap();
+            conn.execute_batch("PRAGMA writable_schema = ON;").unwrap();
+            conn.execute("UPDATE sqlite_master SET sql = ?1 WHERE name = 'settings'", [&sql]).unwrap();
+            conn.execute("INSERT INTO sqlite_master VALUES ('index', 'sqlite_autoindex_settings_1', 'settings', ?1, NULL)", [root]).unwrap();
+        }
+        assert!(!healthy(&files.launcher, true));
+
+        let db = Db::open(&files).unwrap();
+        assert!(db.notice.lock().unwrap().is_some());
+        assert!(healthy(&files.launcher, true), "the rebuilt file must not inherit the broken index");
+        assert_eq!(db.setting("game_dir").unwrap().as_deref(), Some("C:/LC"));
     }
 
     #[test]
