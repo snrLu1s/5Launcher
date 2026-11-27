@@ -522,5 +522,12 @@
     "joined": "You are in {{name}}'s lobby",
     "failed": "Could not join: {{reason}}",
     "timeout": "the game did not answer in time"
+  },
+  "repair": {
+    "title": "The launcher database was damaged",
+    "salvaged": "The launcher restored everything it could read.",
+    "fromBackup": "The launcher restored your data from the daily backup.",
+    "counts": "Profiles: {{profiles}}. Profile mods live in their folders and are fine.",
+    "kept": "The damaged file was kept as {{file}}"
   }
 }

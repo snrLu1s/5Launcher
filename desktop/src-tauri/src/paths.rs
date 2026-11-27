@@ -18,6 +18,15 @@ impl AppPaths {
         self.root.join("launcher.db")
     }
 
+    /// The throwaway half: listing, search index, download history, archive index.
+    pub fn cache_database(&self) -> PathBuf {
+        self.root.join("cache.db")
+    }
+
+    pub fn db_files(&self) -> crate::db::DbFiles {
+        crate::db::DbFiles { launcher: self.database(), cache: self.cache_database(), backups: self.root.join("backups") }
+    }
+
     pub fn archives(&self) -> PathBuf {
         self.root.join("cache").join("archives")
     }

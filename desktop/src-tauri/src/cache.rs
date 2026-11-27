@@ -201,7 +201,7 @@ mod tests {
         let before = usage(&paths);
         assert_eq!((before.packages, before.unused_packages, before.unused_bytes, before.temp_bytes), (3, 1, 150, 7));
 
-        let db = crate::db::Db::open(&paths.database()).unwrap();
+        let db = crate::db::Db::open(&paths.db_files()).unwrap();
         assert_eq!(clean(&paths, &db).unwrap(), 157);
         assert!(paths.archive_for(&sha('a')).exists() && paths.extracted_for(&sha('b')).exists());
         assert!(!paths.archive_for(&sha('c')).exists() && !paths.extracted_for(&sha('c')).exists());

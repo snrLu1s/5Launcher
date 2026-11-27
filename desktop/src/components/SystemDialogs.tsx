@@ -1,4 +1,5 @@
-import { ChevronRight } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { ChevronRight, ShieldAlert } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
@@ -9,7 +10,7 @@ import i18n from "../i18n";
 import { useGame } from "../lib/game";
 import { useFindingText } from "../screens/LogsScreen";
 import { useUi } from "../stores/ui";
-import { Button, Modal, ProgressBar, Icon } from "./ui";
+import { Button, DialogTitle, Icon, Modal, ProgressBar } from "./ui";
 
 export function CrashNoticeDialog() {
   const { t } = useTranslation();
@@ -125,6 +126,42 @@ export function UpdateDialog() {
         </Button>
         <Button variant="primary" disabled={busy} onClick={install}>
           {t("update.install")}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+interface RepairNotice {
+  profiles: number;
+  settings: number;
+  fromBackup: boolean;
+  keptAs: string;
+}
+
+let repairNotice: Promise<RepairNotice | null> | null = null;
+
+/** Shown once after launcher.db had to be repaired at start-up, instead of a raw database error. */
+export function RepairNoticeDialog() {
+  const { t } = useTranslation();
+  const [notice, setNotice] = useState<RepairNotice | null>(null);
+  useEffect(() => {
+    repairNotice ??= invoke<RepairNotice | null>("db_notice").catch(() => null);
+    repairNotice.then(setNotice);
+  }, []);
+  if (!notice) return null;
+  return (
+    <Modal onClose={() => setNotice(null)} width={560}>
+      <DialogTitle tone="alarm" icon={ShieldAlert}>
+        {t("repair.title")}
+      </DialogTitle>
+      <p className="mt-3 text-sm text-ink">
+        {notice.fromBackup ? t("repair.fromBackup") : t("repair.salvaged")} {t("repair.counts", { profiles: notice.profiles })}
+      </p>
+      <p className="mt-2 break-all text-xs text-ink-dim">{t("repair.kept", { file: notice.keptAs })}</p>
+      <div className="mt-6 flex justify-end">
+        <Button variant="primary" onClick={() => setNotice(null)}>
+          {t("common.ok")}
         </Button>
       </div>
     </Modal>

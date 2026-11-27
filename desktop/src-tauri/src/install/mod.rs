@@ -202,7 +202,7 @@ mod live_tests {
         let root = tempfile::tempdir().unwrap();
         let paths = AppPaths::new(root.path().to_path_buf()).unwrap();
         let state = AppState {
-            db: Db::open(&paths.database()).unwrap(),
+            db: Db::open(&paths.db_files()).unwrap(),
             http: reqwest::Client::builder().user_agent("5Launcher-test").build().unwrap(),
             paths,
             jobs: Default::default(),
@@ -212,9 +212,9 @@ mod live_tests {
             game_watch: Default::default(),
         };
         let job = Job::detached();
-        let refreshed = listing::refresh(&state.http, &state.paths.database(), &state.db, &job).await.unwrap();
+        let refreshed = listing::refresh(&state.http, &state.paths.cache_database(), &state.db, &job).await.unwrap();
         assert!(refreshed.packages > 1000, "listing has {} packages", refreshed.packages);
-        let db_mb = std::fs::metadata(state.paths.database()).unwrap().len() / 1_048_576;
+        let db_mb = std::fs::metadata(state.paths.cache_database()).unwrap().len() / 1_048_576;
         println!("listing: {} packages, database {db_mb} MB", refreshed.packages);
         assert!(db_mb < 150, "database is {db_mb} MB");
 

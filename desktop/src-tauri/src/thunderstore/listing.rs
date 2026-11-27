@@ -120,8 +120,7 @@ pub async fn refresh(http: &reqwest::Client, db_path: &Path, db: &Db, job: &Job)
 /// Builds the new listing in side tables with one short transaction per chunk, then swaps them in.
 /// A single long write transaction would block every other write (installs, settings) for a minute.
 fn store_chunks(db_path: &Path, chunks: &[bytes::Bytes], job: &Job) -> AppResult<()> {
-    let mut writer = Connection::open(db_path)?;
-    writer.busy_timeout(std::time::Duration::from_secs(30))?;
+    let mut writer = crate::db::open_cache(db_path)?;
     create_staging_tables(&writer)?;
 
     let total = chunks.len() as u64;
@@ -177,8 +176,7 @@ async fn fetch_chunk(http: reqwest::Client, url: String) -> AppResult<bytes::Byt
 
 /// One chunk straight into the live tables, in its own short transaction, for the first download.
 fn store_live(db_path: &Path, chunk: &[u8]) -> AppResult<()> {
-    let mut writer = Connection::open(db_path)?;
-    writer.busy_timeout(std::time::Duration::from_secs(30))?;
+    let mut writer = crate::db::open_cache(db_path)?;
     let packages: Vec<RawPackage> = serde_json::from_slice(&gunzip(chunk)?)?;
     let tx = writer.transaction()?;
     insert_packages(&tx, &packages, "")?;
@@ -522,7 +520,7 @@ pub fn require_listing(conn: &Connection) -> AppResult<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn raw(full_name: &str, description: &str, categories: &[&str], downloads: i64) -> RawPackage {
@@ -572,8 +570,13 @@ mod tests {
     #[test]
     fn refresh_replaces_listing_and_status_does_not_deadlock() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("launcher.db");
-        let db = Db::open(&path).unwrap();
+        let files = crate::db::DbFiles {
+            launcher: dir.path().join("launcher.db"),
+            cache: dir.path().join("cache.db"),
+            backups: dir.path().join("backups"),
+        };
+        let db = Db::open(&files).unwrap();
+        let path = files.cache.clone();
         let job = Job::detached();
 
         store_chunks(&path, &[gzip_chunk(&[raw("A-Old", "x", &[], 1)])], &job).unwrap();
@@ -699,8 +702,13 @@ mod tests {
     #[test]
     fn first_load_shows_each_chunk_at_once_and_a_later_refresh_swaps_cleanly() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("launcher.db");
-        let db = Db::open(&path).unwrap();
+        let files = crate::db::DbFiles {
+            launcher: dir.path().join("launcher.db"),
+            cache: dir.path().join("cache.db"),
+            backups: dir.path().join("backups"),
+        };
+        let db = Db::open(&files).unwrap();
+        let path = files.cache.clone();
         let job = Job::detached();
         let find = |db: &Db, text: &str| search(&db.conn(), &SearchQuery { text: text.into(), limit: 10, ..Default::default() }).unwrap().total;
 
@@ -713,6 +721,14 @@ mod tests {
         store_chunks(&path, &[gzip_chunk(&[raw("A-MoreCompany", "x", &[], 1), raw("C-Suits", "z", &[], 1)])], &job).unwrap();
         assert_eq!(find(&db, "suits"), 1);
         assert_eq!(find(&db, "latecomp"), 0);
-        assert!(crate::db_repair::listing_readable(&db.conn()));
+        assert!(crate::db_repair::healthy(&path, false));
+    }
+
+    /// One small listing chunk into cache.db, as the first download does it.
+    pub(crate) fn test_store_round(cache: &std::path::Path, round: u64) {
+        let names: Vec<String> = (0..40).map(|i| format!("A-Round{round}x{i}")).collect();
+        let mut packages: Vec<RawPackage> = names.iter().map(|name| raw(name, "filler text for the index", &[], 1)).collect();
+        packages.push(raw(&format!("A-Round{round}"), "marker", &[], 1));
+        store_live(cache, &gzip_chunk(&packages)).unwrap();
     }
 }

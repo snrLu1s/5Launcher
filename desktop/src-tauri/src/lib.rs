@@ -62,9 +62,15 @@ impl Drop for BusyGuard {
     }
 }
 
+/// What happened to launcher.db at start-up if it had to be repaired; shown once.
+#[tauri::command]
+fn db_notice(state: tauri::State<'_, AppState>) -> Option<db::RepairNotice> {
+    state.db.notice.lock().unwrap().take()
+}
+
 fn build_state(app: &tauri::App) -> Result<AppState, Box<dyn std::error::Error>> {
     let paths = AppPaths::new(app.path().app_data_dir()?)?;
-    let db = Db::open(&paths.database())?;
+    let db = Db::open(&paths.db_files())?;
     let http = reqwest::Client::builder()
         .user_agent(concat!("5Launcher/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(15))
@@ -125,6 +131,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             links::take_launch_link,
+            db_notice,
             companion::companion_request_join,
             companion::companion_join_result,
             window::window_vibrancy,

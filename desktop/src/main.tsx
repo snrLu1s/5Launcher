@@ -14,7 +14,7 @@ import { Header } from "./components/Header";
 import { InstallDialog } from "./components/InstallDialog";
 import { JobBar } from "./components/JobBar";
 import { PreflightDialog, SyncNoticeDialog } from "./components/SyncDialogs";
-import { CrashNoticeDialog, UpdateDialog, useUpdateCheck } from "./components/SystemDialogs";
+import { CrashNoticeDialog, RepairNoticeDialog, UpdateDialog, useUpdateCheck } from "./components/SystemDialogs";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import { UpdatesDialog } from "./components/UpdatesDialog";
@@ -85,6 +85,7 @@ function App() {
       <PreflightDialog />
       <CrashNoticeDialog />
       <UpdateDialog />
+      <RepairNoticeDialog />
       <DropZone />
       <DialogHost />
       <ContextMenuHost />

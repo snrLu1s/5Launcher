@@ -1,14 +1,25 @@
-use std::path::Path;
+//! Two SQLite files with different stakes:
+//!   launcher.db  profiles and settings: small, rarely written, by this one connection only;
+//!   cache.db     Thunderstore listing, search index, download history, archive index: large,
+//!                rewritten by every listing refresh, and safe to throw away.
+//! The main connection attaches cache.db as `cache`, so unqualified table names resolve to
+//! whichever file holds them and callers do not care where a table lives.
+
 use std::ops::Deref;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use serde::Serialize;
 
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 
-const MIGRATIONS: &[&str] = &[r#"
+/// launcher.db. Versions 1 and 2 are the old single-file layout and stay as they were, so existing
+/// files upgrade in order; version 3 moves the cache tables out (see `split_old_layout`).
+const LAUNCHER_MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -19,7 +30,20 @@ CREATE TABLE profiles (
     name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
     created_at INTEGER NOT NULL
 );
+"#,
+    "",
+    r#"
+DROP TABLE IF EXISTS packages_fts_next;
+DROP TABLE IF EXISTS packages_next;
+DROP TABLE IF EXISTS packages_fts;
+DROP TABLE IF EXISTS packages;
+DROP TABLE IF EXISTS download_history;
+DROP TABLE IF EXISTS history_names;
+DROP TABLE IF EXISTS archives;
+"#,
+];
 
+const CACHE_MIGRATIONS: &[&str] = &[r#"
 CREATE TABLE packages (
     full_name    TEXT PRIMARY KEY,
     owner        TEXT NOT NULL,
@@ -51,7 +75,7 @@ CREATE TABLE archives (
     downloaded_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX archives_by_version ON archives(full_name, version);
-"#, r#"
+
 CREATE TABLE history_names (
     id   INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE
@@ -64,9 +88,25 @@ CREATE TABLE download_history (
 ) WITHOUT ROWID;
 "#];
 
+/// Settings that describe the cache; they go when the cache is rebuilt so the listing downloads again.
+const CACHE_SETTINGS: &[&str] = &["listing_hash", "listing_count", "listing_updated_at"];
+
+/// What the user should be told after launcher.db had to be repaired.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepairNotice {
+    pub profiles: usize,
+    pub settings: usize,
+    /// The repair used the daily backup because too little could be read from the damaged file.
+    pub from_backup: bool,
+    /// Where the damaged file was kept.
+    pub kept_as: String,
+}
+
 pub struct Db {
     conn: Mutex<Connection>,
     holder: Mutex<Option<ThreadId>>,
+    pub notice: Mutex<Option<RepairNotice>>,
 }
 
 /// Holding this while calling anything else that opens the database on the same thread would deadlock,
@@ -90,49 +130,53 @@ impl Drop for ConnGuard<'_> {
     }
 }
 
-impl Db {
-    /// Opens the database and heals a damaged listing: first by rebuilding the search index, and if
-    /// the damage goes deeper, by moving profiles and settings into a fresh file (the listing is a
-    /// cache and downloads again).
-    pub fn open(path: &Path) -> AppResult<Self> {
-        match Self::open_checked(path) {
-            Ok(Some(db)) => return Ok(db),
-            Ok(None) => {}
-            Err(AppError::Db(err)) if is_damage(&err) => tracing::error!(%err, "database is damaged"),
-            Err(err) => return Err(err),
-        }
-        let kept = crate::db_repair::salvage(path, migrate)?;
-        tracing::warn!(kept = %kept.display(), "rebuilt the database; profiles and settings were carried over");
-        Self::init(Connection::open(path)?)
-    }
+pub struct DbFiles {
+    pub launcher: PathBuf,
+    pub cache: PathBuf,
+    pub backups: PathBuf,
+}
 
-    fn open_checked(path: &Path) -> AppResult<Option<Self>> {
-        let db = Self::init(Connection::open(path)?)?;
-        let healthy = {
-            let conn = db.conn();
-            crate::db_repair::listing_readable(&conn) || {
-                tracing::warn!("the mod listing cannot be read; rebuilding its search index");
-                crate::db_repair::rebuild_search(&conn).is_ok() && crate::db_repair::listing_readable(&conn)
-            }
-        };
-        Ok(healthy.then_some(db))
+impl Db {
+    /// Opens both files, checking each first: a damaged cache is silently rebuilt, a damaged
+    /// launcher.db is repaired from what can still be read (or the daily backup) and reported.
+    pub fn open(files: &DbFiles) -> AppResult<Self> {
+        let mut notice = None;
+        if files.launcher.exists() && !crate::db_repair::healthy(&files.launcher, true) {
+            notice = Some(crate::db_repair::repair_launcher(&files.launcher, &files.backups, |conn| migrate(conn, LAUNCHER_MIGRATIONS))?);
+        }
+        let mut cache_reset = false;
+        if files.cache.exists() && !crate::db_repair::healthy(&files.cache, false) {
+            tracing::warn!("cache.db is damaged; rebuilding it");
+            crate::db_repair::remove_with_sidecars(&files.cache)?;
+            cache_reset = true;
+        }
+        prepare_cache(&files.cache)?;
+
+        let mut conn = Connection::open(&files.launcher)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        // Small and rarely written: every commit goes to disk before it returns.
+        conn.pragma_update(None, "synchronous", "FULL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.busy_timeout(Duration::from_secs(15))?;
+        split_old_layout(&conn, &files.cache)?;
+        migrate(&mut conn, LAUNCHER_MIGRATIONS)?;
+        conn.execute("ATTACH DATABASE ?1 AS cache", [files.cache.to_string_lossy()])?;
+        conn.execute_batch("PRAGMA cache.synchronous = NORMAL;")?;
+        if cache_reset {
+            forget_cache(&conn)?;
+        }
+        if let Err(err) = crate::db_repair::daily_backup(&conn, &files.backups) {
+            tracing::warn!(%err, "could not back up launcher.db");
+        }
+        Ok(Self { conn: Mutex::new(conn), holder: Mutex::new(None), notice: Mutex::new(notice) })
     }
 
     #[cfg(test)]
     pub fn in_memory() -> AppResult<Self> {
-        Self::init(Connection::open_in_memory()?)
-    }
-
-    fn init(mut conn: Connection) -> AppResult<Self> {
-        // Only takes effect on a brand new file; lets a listing refresh hand freed pages back to the OS.
-        conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
-        // The listing refresh writes on its own connection; short waits for it beat "database is locked".
-        conn.busy_timeout(Duration::from_secs(15))?;
-        migrate(&mut conn)?;
-        Ok(Self { conn: Mutex::new(conn), holder: Mutex::new(None) })
+        let mut conn = Connection::open_in_memory()?;
+        migrate(&mut conn, LAUNCHER_MIGRATIONS)?;
+        conn.execute_batch(CACHE_MIGRATIONS[0])?;
+        Ok(Self { conn: Mutex::new(conn), holder: Mutex::new(None), notice: Mutex::new(None) })
     }
 
     pub fn conn(&self) -> ConnGuard<'_> {
@@ -167,15 +211,68 @@ impl Db {
     }
 }
 
-fn migrate(conn: &mut Connection) -> AppResult<()> {
+/// Opens cache.db on its own connection (the listing refresh writes through such connections too).
+pub fn open_cache(path: &Path) -> AppResult<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(30))?;
+    Ok(conn)
+}
+
+fn prepare_cache(path: &Path) -> AppResult<()> {
+    let mut conn = open_cache(path)?;
+    // Only takes effect on a new file; lets a listing refresh give freed pages back to the disk.
+    conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    migrate(&mut conn, CACHE_MIGRATIONS)
+}
+
+fn forget_cache(conn: &Connection) -> AppResult<()> {
+    for key in CACHE_SETTINGS {
+        conn.execute("DELETE FROM settings WHERE key = ?1", [key])?;
+    }
+    Ok(())
+}
+
+/// Before version 3 everything lived in launcher.db. The archive index and download history are
+/// copied over so nothing has to be re-downloaded or re-learned; the listing itself is fetched again.
+fn split_old_layout(conn: &Connection, cache: &Path) -> AppResult<()> {
+    let version: usize = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let has_listing: bool =
+        conn.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'archives')", [], |row| row.get(0))?;
+    if version >= 3 || !has_listing {
+        return Ok(());
+    }
+    tracing::info!("moving the cache tables out of launcher.db");
+    conn.execute("ATTACH DATABASE ?1 AS cache", [cache.to_string_lossy()])?;
+    for table in ["archives", "history_names", "download_history"] {
+        if let Err(err) = conn.execute(&format!("INSERT OR IGNORE INTO cache.{table} SELECT * FROM main.{table}"), []) {
+            tracing::warn!(table, %err, "could not carry a table over to cache.db");
+        }
+    }
+    conn.execute("DETACH DATABASE cache", [])?;
+    forget_cache(conn)?;
+    Ok(())
+}
+
+fn migrate(conn: &mut Connection, migrations: &[&str]) -> AppResult<()> {
     let current: usize = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    for (index, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+    let upgraded = current < migrations.len();
+    for (index, sql) in migrations.iter().enumerate().skip(current) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", index + 1)?;
         tx.commit()?;
     }
+    // Dropping the old cache tables leaves launcher.db mostly empty pages; give them back once.
+    if upgraded && current > 0 && current < 3 && migrations.len() == LAUNCHER_MIGRATIONS.len() {
+        conn.execute_batch("VACUUM")?;
+    }
     Ok(())
+}
+
+/// Read-only open that does not create the file: used for health checks.
+pub(crate) fn open_existing(path: &Path) -> rusqlite::Result<Connection> {
+    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)
 }
 
 pub fn now_unix() -> i64 {
@@ -206,16 +303,4 @@ mod tests {
         handles.into_iter().for_each(|h| h.join().unwrap());
         assert_eq!(db.setting("k3").unwrap().as_deref(), Some("v"));
     }
-}
-
-fn is_damage(err: &rusqlite::Error) -> bool {
-    matches!(
-        err.sqlite_error_code(),
-        Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
-    ) || err.to_string().contains("vtable constructor failed")
-}
-
-#[cfg(test)]
-pub fn migrate_for_repair(conn: &mut Connection) -> AppResult<()> {
-    migrate(conn)
 }
