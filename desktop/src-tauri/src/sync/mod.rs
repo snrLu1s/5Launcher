@@ -45,6 +45,8 @@ pub struct Account {
 pub struct Identity {
     pub provider: String,
     pub name: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,6 +84,8 @@ struct DeviceGrant {
 pub struct Member {
     pub user_id: String,
     pub nickname: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
     pub role: String,
     pub joined_at: i64,
 }
@@ -264,6 +268,22 @@ pub async fn sync_auth_poll(state: State<'_, AppState>, login_id: String) -> App
         }
         _ => Ok(AuthProgress::Failed { message: poll.message.unwrap_or_default() }),
     }
+}
+
+/// Nickname and avatar in one call; the avatar is a data URL, "telegram", "discord" or "none".
+#[tauri::command]
+pub async fn sync_update_profile(state: State<'_, AppState>, nickname: Option<String>, avatar: Option<String>) -> AppResult<Account> {
+    let mut body = serde_json::Map::new();
+    if let Some(nickname) = nickname {
+        body.insert("nickname".into(), json!(nickname));
+    }
+    if let Some(avatar) = avatar {
+        body.insert("avatar".into(), json!(avatar));
+    }
+    client(&state, true)?
+        .send(Method::PATCH, "/v1/me", Some(&serde_json::Value::Object(body)))
+        .await?
+        .ok_or_else(|| AppError::Other("Empty response".into()))
 }
 
 #[tauri::command]

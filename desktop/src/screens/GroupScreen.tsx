@@ -18,6 +18,7 @@ import { runJob } from "../lib/jobs";
 import { afterSync, useAccount, useSyncUi } from "../lib/sync";
 import { useUi } from "../stores/ui";
 import { AuthButtons } from "../components/AuthButtons";
+import { UserAvatar, useAccountDialog } from "../components/AccountDialog";
 import { useProviders } from "../lib/auth";
 
 const inputClass =
@@ -126,21 +127,14 @@ function AccountCard({ account }: { account: Account }) {
   const report = useReport();
   const [linkCode, setLinkCode] = useState<string | null>(null);
 
-  const rename = async () => {
-    const nickname = window.prompt(t("group.renamePrompt"), account.nickname)?.trim();
-    if (!nickname || nickname === account.nickname) return;
-    try {
-      queryClient.setQueryData(["account"], await syncApi.rename(nickname));
-    } catch (error) {
-      report(error);
-    }
-  };
+  const rename = () => useAccountDialog.getState().show(true);
 
   return (
     <div className="border-b border-line p-4">
       <div className="text-[10px] uppercase tracking-[0.3em] text-ink-dim">{t("group.you")}</div>
-      <button className="truncate text-lg font-bold text-signal glow hover:underline" onClick={rename} title={t("group.rename")}>
-        {account.nickname}
+      <button className="mt-1 flex max-w-full items-center gap-2 text-left hover:underline" onClick={rename} title={t("account.title")}>
+        <UserAvatar name={account.nickname} src={account.avatar} size={28} />
+        <span className="truncate text-lg font-bold text-ink">{account.nickname}</span>
       </button>
       <div className="mt-2 flex gap-2">
         <Button

@@ -16,6 +16,7 @@ use crate::AppState;
 
 const COVER_SIZE: u32 = 256;
 const COVER_ICONS: usize = 4;
+const AVATAR_SIZE: u32 = 128;
 
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -118,13 +119,25 @@ pub fn set_profile_cover(state: State<'_, AppState>, profile_id: String, path: O
         let _ = std::fs::remove_file(&target);
         return Ok(());
     };
-    let image = image::open(&path).map_err(|err| AppError::Other(format!("Cannot read the picture: {err}")))?;
-    let side = image.width().min(image.height());
-    let square = image.crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side);
-    let cover = square.resize_exact(COVER_SIZE, COVER_SIZE, image::imageops::FilterType::Lanczos3);
+    let cover = square(&path, COVER_SIZE)?;
     std::fs::create_dir_all(target.parent().unwrap())?;
     cover.save_with_format(&target, image::ImageFormat::Png).map_err(|err| AppError::Other(err.to_string()))?;
     Ok(())
+}
+
+fn square(path: &str, size: u32) -> AppResult<image::DynamicImage> {
+    let image = image::open(path).map_err(|err| AppError::Other(format!("Cannot read the picture: {err}")))?;
+    let side = image.width().min(image.height());
+    let square = image.crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side);
+    Ok(square.resize_exact(size, size, image::imageops::FilterType::Lanczos3))
+}
+
+/// A picture as a small square PNG data URL, ready to send as the account's avatar.
+#[tauri::command(async)]
+pub fn prepare_avatar(path: String) -> AppResult<String> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    square(&path, AVATAR_SIZE)?.write_to(&mut bytes, image::ImageFormat::Png).map_err(|err| AppError::Other(err.to_string()))?;
+    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())))
 }
 
 /// Adds one session's time to the group totals on the server.

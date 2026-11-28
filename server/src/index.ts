@@ -101,7 +101,9 @@ async function profileOf(env: Env, userId: string) {
     .bind(userId)
     .first<{ id: string; nickname: string; avatar: string | null }>();
   if (!user) throw notFound();
-  const linked = await env.DB.prepare("SELECT provider, name FROM identities WHERE user_id = ?1 ORDER BY provider").bind(userId).all<{ provider: string; name: string }>();
+  const linked = await env.DB.prepare("SELECT provider, name, avatar FROM identities WHERE user_id = ?1 ORDER BY provider")
+    .bind(userId)
+    .all<{ provider: string; name: string; avatar: string | null }>();
   const groups = await env.DB.prepare(
     `SELECT g.id, g.name, m.role, g.current_rev AS rev FROM members m JOIN groups g ON g.id = m.group_id
      WHERE m.user_id = ?1 ORDER BY g.name`,
@@ -117,12 +119,35 @@ const me: Handler = async (context) => {
   return json(await profileOf(context.env, caller.userId));
 };
 
+/** Small pictures only: the launcher sends a 128 px square, so anything near this size is not one. */
+const MAX_AVATAR_CHARS = 96 * 1024;
+
+/**
+ * The avatar is a picture the user chose (a data URL), the one from a linked Telegram or Discord
+ * account, or none.
+ */
+async function avatarOf(env: Env, userId: string, value: unknown): Promise<string | null> {
+  if (value === null || value === "none") return null;
+  if (value === "telegram" || value === "discord") {
+    const row = await env.DB.prepare("SELECT avatar FROM identities WHERE user_id = ?1 AND provider = ?2").bind(userId, value).first<{ avatar: string | null }>();
+    if (!row) throw badRequest(`No ${value} account is linked.`);
+    return row.avatar;
+  }
+  if (typeof value === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value) && value.length <= MAX_AVATAR_CHARS) return value;
+  throw badRequest("avatar must be a small PNG, JPEG or WebP picture, a linked provider, or none.");
+}
+
 const renameMe: Handler = async (context) => {
   const caller = await authenticate(context);
-  const body = await readJson<{ nickname?: unknown }>(context.request);
-  await context.env.DB.prepare("UPDATE users SET nickname = ?1 WHERE id = ?2")
-    .bind(text(body.nickname, "nickname", { max: 32 }), caller.userId)
-    .run();
+  const body = await readJson<{ nickname?: unknown; avatar?: unknown }>(context.request);
+  if (body.nickname === undefined && body.avatar === undefined) throw badRequest("Nothing to change.");
+  if (body.nickname !== undefined) {
+    await context.env.DB.prepare("UPDATE users SET nickname = ?1 WHERE id = ?2").bind(text(body.nickname, "nickname", { max: 32 }), caller.userId).run();
+  }
+  if (body.avatar !== undefined) {
+    const avatar = await avatarOf(context.env, caller.userId, body.avatar);
+    await context.env.DB.prepare("UPDATE users SET avatar = ?1 WHERE id = ?2").bind(avatar, caller.userId).run();
+  }
   return json(await profileOf(context.env, caller.userId));
 };
 
@@ -155,7 +180,7 @@ async function groupView(env: Env, groupId: string, role: Role) {
     .first<{ id: string; name: string; invite_code: string; current_rev: number; owner_id: string }>();
   if (!group) throw notFound("Group not found.");
   const members = await env.DB.prepare(
-    `SELECT u.id AS userId, u.nickname, m.role, m.joined_at AS joinedAt FROM members m JOIN users u ON u.id = m.user_id
+    `SELECT u.id AS userId, u.nickname, u.avatar, m.role, m.joined_at AS joinedAt FROM members m JOIN users u ON u.id = m.user_id
      WHERE m.group_id = ?1 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.nickname`,
   )
     .bind(groupId)

@@ -178,6 +178,8 @@ pub fn run() {
             sync::sync_account,
             sync::sync_register,
             sync::sync_auth_providers,
+            sync::sync_update_profile,
+            stats::prepare_avatar,
             sync::sync_auth_start,
             sync::sync_auth_poll,
             sync::sync_rename,

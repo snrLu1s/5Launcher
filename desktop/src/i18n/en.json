@@ -160,7 +160,7 @@
     "linkDevice": "I already have an account on another PC",
     "linkDeviceHint": "On that PC open Group → Another device and enter the code here.",
     "link": "Link",
-    "privacy": "The server stores only your nickname, the build and configs. No telemetry, no passwords.",
+    "privacy": "The server stores your nickname, your Telegram or Discord id, name and avatar, the build and configs. No telemetry, no passwords.",
     "you": "you",
     "rename": "Change nickname",
     "renamePrompt": "New nickname",
@@ -653,5 +653,19 @@
     "linkHint": "The account “{{name}}” was made with just a nickname. Link Telegram or Discord to sign in on a new PC in two clicks, keeping your groups and history.",
     "linkShort": "Link Telegram or Discord to sign in on another PC without a code.",
     "later": "Later"
+  },
+  "account": {
+    "title": "Profile",
+    "signInTitle": "Sign in to 5Launcher",
+    "signInShort": "Sign in",
+    "signInHint": "An account is for groups: a shared build, friends online, joining lobbies in one click.",
+    "haveCode": "I have a code from another PC",
+    "upload": "Upload…",
+    "fromProvider": "From {{provider}}",
+    "removeAvatar": "Remove",
+    "nickname": "Nickname",
+    "save": "Save",
+    "linked": "Signs in with",
+    "noneLinked": "Nickname only so far — link Telegram or Discord:"
   }
 }

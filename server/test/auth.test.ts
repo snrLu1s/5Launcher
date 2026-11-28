@@ -121,7 +121,7 @@ describe("sign-in with Telegram and Discord", () => {
     const { poll } = await signIn("discord", old.token);
     expect(poll.body).toEqual({ status: "done", token: null, linked: true });
     const me = (await call("GET", "/v1/me", old.token)).body;
-    expect(me.identities).toEqual([{ provider: "discord", name: "Luis" }]);
+    expect(me.identities).toMatchObject([{ provider: "discord", name: "Luis" }]);
     expect(me.groups).toHaveLength(1);
 
     const fresh = await signIn("discord");
@@ -130,6 +130,23 @@ describe("sign-in with Telegram and Discord", () => {
     const other = (await call("POST", "/v1/devices", undefined, { nickname: "Other" })).body;
     const clash = await signIn("discord", other.token);
     expect(clash.poll.body.status).toBe("failed");
+  });
+
+  it("changes the nickname and the avatar", async () => {
+    fakeDiscord("42", "Dima");
+    const { poll } = await signIn("discord");
+    const token = poll.body.token;
+    const picture = "data:image/png;base64,iVBORw0KGgo=";
+    expect((await call("PATCH", "/v1/me", token, { nickname: "Dimon" })).body.nickname).toBe("Dimon");
+    expect((await call("PATCH", "/v1/me", token, { avatar: picture })).body.avatar).toBe(picture);
+    expect((await call("PATCH", "/v1/me", token, { avatar: "none" })).body.avatar).toBeNull();
+    expect((await call("PATCH", "/v1/me", token, { avatar: "discord" })).body.avatar).toContain("cdn.discordapp.com");
+    expect((await call("PATCH", "/v1/me", token, { avatar: "telegram" })).status).toBe(400);
+    expect((await call("PATCH", "/v1/me", token, { avatar: "javascript:alert(1)" })).status).toBe(400);
+    expect((await call("PATCH", "/v1/me", token, { avatar: `data:image/png;base64,${"A".repeat(200_000)}` })).status).toBe(400);
+
+    const group = (await call("POST", "/v1/groups", token, { name: "G" })).body;
+    expect((await call("GET", `/v1/groups/${group.group?.id ?? group.id}`, token)).body).toBeTruthy();
   });
 
   it("treats a cancelled or stale callback as a failed login", async () => {

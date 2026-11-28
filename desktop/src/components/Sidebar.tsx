@@ -41,6 +41,7 @@ import { errorText } from "../lib/errors";
 import { useUi } from "../stores/ui";
 import { useRefraction } from "../lib/refraction";
 import { contextMenuHandler, type MenuItem } from "./ContextMenu";
+import { UserAvatar, useAccountDialog } from "./AccountDialog";
 import { Icon, Skeleton } from "./ui";
 
 export function useProfiles() {
@@ -154,6 +155,7 @@ export function Sidebar() {
   const account = useAccount().data;
   const unread = useUnreadTotal();
   const [version, setVersion] = useState("");
+  const showAccount = useAccountDialog((state) => state.show);
   const glass = useRefraction<HTMLElement>({ strength: 42, band: 26 });
   useEffect(() => {
     getVersion().then(setVersion).catch(() => {});
@@ -214,15 +216,17 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="flex items-center gap-2.5 border-t border-line px-3.5 py-2.5">
-        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-panel-raised text-xs font-bold text-ink">
-          {(account?.nickname ?? "?").slice(0, 1).toUpperCase()}
-        </div>
+      <button
+        onClick={() => showAccount(true)}
+        title={account ? t("account.title") : t("account.signInTitle")}
+        className="flex items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left transition-colors hover:bg-panel-hover"
+      >
+        <UserAvatar name={account?.nickname ?? "?"} src={account?.avatar} size={28} />
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[13px] font-semibold text-ink">{account?.nickname ?? t("home.notSignedIn")}</div>
-          <div className="text-[11px] text-ink-faint">v{version}</div>
+          <div className="text-[11px] text-ink-faint">{account ? `v${version}` : t("account.signInShort")}</div>
         </div>
-      </div>
+      </button>
     </aside>
   );
 }

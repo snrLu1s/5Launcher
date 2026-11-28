@@ -259,13 +259,14 @@ export interface Account {
   userId: string;
   nickname: string;
   avatar?: string | null;
-  identities?: { provider: "telegram" | "discord"; name: string }[];
+  identities?: { provider: "telegram" | "discord"; name: string; avatar?: string | null }[];
   groups: GroupSummary[];
 }
 
 export interface GroupMember {
   userId: string;
   nickname: string;
+  avatar?: string | null;
   role: GroupRole;
   joinedAt: number;
 }

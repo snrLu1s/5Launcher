@@ -16,6 +16,7 @@ export const syncApi = {
   account: () => invoke<Account | null>("sync_account"),
   register: (nickname: string) => invoke<Account>("sync_register", { nickname }),
   rename: (nickname: string) => invoke<Account>("sync_rename", { nickname }),
+  updateProfile: (nickname: string | null, avatar: string | null) => invoke<Account>("sync_update_profile", { nickname, avatar }),
   linkCode: () => invoke<{ code: string; expiresAt: number }>("sync_link_code"),
   claimLink: (code: string) => invoke<Account>("sync_claim_link", { code }),
   signOut: () => invoke<void>("sync_sign_out"),

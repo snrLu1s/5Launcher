@@ -9,6 +9,7 @@ import { useThemeSync } from "./lib/theme";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { DropZone } from "./components/DropZone";
 import { LinkPrompt } from "./components/AuthButtons";
+import { AccountDialog } from "./components/AccountDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { DialogHost } from "./components/Dialogs";
 import { Header } from "./components/Header";
@@ -102,6 +103,7 @@ function App() {
       <UpdateDialog />
       <RepairNoticeDialog />
       <LinkPrompt />
+      <AccountDialog />
       <DropZone />
       <DialogHost />
       <ContextMenuHost />

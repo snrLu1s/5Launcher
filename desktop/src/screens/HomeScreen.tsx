@@ -25,6 +25,7 @@ import { describe } from "../components/GroupFeed";
 import { openImport } from "../components/ImportDialog";
 import { requestInstall } from "../components/InstallDialog";
 import { ProfileCover } from "../components/ProfileCover";
+import { UserAvatar } from "../components/AccountDialog";
 import { useProfileMenu, useProfiles } from "../components/Sidebar";
 import { Button, Icon, ModIcon, Notice, Tag } from "../components/ui";
 import { profileActions, refreshProfiles } from "../lib/actions";
@@ -593,10 +594,8 @@ function FriendList({ group, details, members, me, showName }: { group: GroupSum
           const blocker = lobby ? lobbyBlocker(lobby) : null;
           return (
             <div key={person.userId} className={`flex items-center gap-2.5 rounded-[var(--radius-md)] px-2 py-1.5 ${state === "hosting" ? "bg-signal/8" : ""}`}>
-              <div
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel-raised text-xs font-bold ${state === "offline" ? "text-ink-faint" : "text-ink"}`}
-              >
-                {person.nickname.slice(0, 1).toUpperCase()}
+              <div className={state === "offline" ? "opacity-50" : ""}>
+                <UserAvatar name={person.nickname} src={person.avatar} size={32} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className={`truncate text-[13px] font-semibold ${state === "offline" ? "text-ink-dim" : "text-ink"}`}>{person.nickname}</div>
