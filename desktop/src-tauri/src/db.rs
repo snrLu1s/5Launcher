@@ -41,6 +41,15 @@ DROP TABLE IF EXISTS download_history;
 DROP TABLE IF EXISTS history_names;
 DROP TABLE IF EXISTS archives;
 "#,
+    r#"
+CREATE TABLE playtime (
+    profile_id  TEXT PRIMARY KEY,
+    seconds     INTEGER NOT NULL DEFAULT 0,
+    together    INTEGER NOT NULL DEFAULT 0,
+    last_played INTEGER,
+    crashed     INTEGER NOT NULL DEFAULT 0
+);
+"#,
 ];
 
 const CACHE_MIGRATIONS: &[&str] = &[r#"
@@ -264,7 +273,7 @@ fn migrate(conn: &mut Connection, migrations: &[&str]) -> AppResult<()> {
         tx.commit()?;
     }
     // Dropping the old cache tables leaves launcher.db mostly empty pages; give them back once.
-    if upgraded && current > 0 && current < 3 && migrations.len() == LAUNCHER_MIGRATIONS.len() {
+    if upgraded && current > 0 && current < 3 && std::ptr::eq(migrations, LAUNCHER_MIGRATIONS) {
         conn.execute_batch("VACUUM")?;
     }
     Ok(())

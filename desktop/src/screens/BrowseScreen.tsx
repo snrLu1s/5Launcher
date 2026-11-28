@@ -95,7 +95,7 @@ export function BrowseScreen() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
-  const [sort, setSort] = useState<SortOrder>("popular");
+  const [sort, setSort] = useState<SortOrder>(() => useUi.getState().browseSort);
   const [category, setCategory] = useState("");
   const [includeDeprecated, setIncludeDeprecated] = useState(false);
   const [hideInstalled, setHideInstalled] = useState(false);

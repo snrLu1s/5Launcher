@@ -125,7 +125,7 @@ function FeedItem({ event }: { event: GroupEvent }) {
 
 type T = TFunction;
 
-function describe(event: GroupEvent, t: T): string {
+export function describe(event: GroupEvent, t: T): string {
   switch (event.kind) {
     case "created":
       return t("feed.created", { name: event.data.name });

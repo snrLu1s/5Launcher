@@ -1,4 +1,4 @@
-import { CircleAlert, CloudDownload, CloudUpload, Equal, ThumbsDown, ThumbsUp, UserMinus, UsersRound, Check, Copy, Link, RefreshCw, ShieldCheck, ShieldMinus, LogOut, Smartphone, Package, UserRound, Vote, Mail, LogIn } from "lucide-react";
+import { Clock, CircleAlert, CloudDownload, CloudUpload, Equal, ThumbsDown, ThumbsUp, UserMinus, UsersRound, Check, Copy, Link, RefreshCw, ShieldCheck, ShieldMinus, LogOut, Smartphone, Package, UserRound, Vote, Mail, LogIn } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +13,7 @@ import { useProfiles } from "../components/Sidebar";
 import { Button, Card, DialogTitle, EmptyState, Icon, IconButton, Modal, RowSkeletons, SectionTitle, Tag } from "../components/ui";
 import { copyText, refreshProfiles } from "../lib/actions";
 import { errorText, isCancelled } from "../lib/errors";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, formatDuration } from "../lib/format";
 import { runJob } from "../lib/jobs";
 import { afterSync, useAccount, useSyncUi } from "../lib/sync";
 import { useUi } from "../stores/ui";
@@ -270,6 +270,7 @@ function GroupPanel({ groupId, account }: { groupId: string; account: Account })
       {group.inviteCode && <InviteCard groupId={groupId} code={group.inviteCode} />}
       <BuildCard details={details.data} canEdit={canEdit} />
       <MembersCard details={details.data} account={account} />
+      <PlaytimeCard groupId={details.data.group.id} />
       <ProposalsCard groupId={groupId} profileId={details.data.profileId} canEdit={canEdit} />
       <GroupFeed groupId={groupId} />
     </div>
@@ -664,6 +665,31 @@ function ProposalsCard({ groupId, profileId, canEdit }: { groupId: string; profi
         ))}
       </div>
       <p className="mt-3 text-xs text-ink-faint">{t("group.proposeHint")}</p>
+    </Card>
+  );
+}
+
+/** Who played the group's build the most; numbers come from each member's launcher. */
+function PlaytimeCard({ groupId }: { groupId: string }) {
+  const { t } = useTranslation();
+  const rows = useQuery({ queryKey: ["playtime", groupId], queryFn: () => syncApi.playtime(groupId), staleTime: 60_000, retry: false });
+  const list = rows.data ?? [];
+  if (rows.isError || list.length === 0) return null;
+  const total = list.reduce((sum, row) => sum + row.seconds, 0);
+  const together = list.reduce((sum, row) => sum + row.together, 0);
+  return (
+    <Card className="p-5">
+      <SectionTitle icon={Clock}>{t("stats.groupTitle")}</SectionTitle>
+      <p className="mb-2 text-sm text-ink">{t("stats.groupTotal", { total: formatDuration(total), together: formatDuration(together) })}</p>
+      <ol className="space-y-1 text-sm">
+        {list.slice(0, 5).map((row, index) => (
+          <li key={row.userId} className="flex items-baseline gap-2">
+            <span className="w-4 text-right text-xs text-ink-faint">{index + 1}</span>
+            <span className="flex-1 truncate text-ink">{row.nickname}</span>
+            <span className="text-xs text-ink-dim">{formatDuration(row.seconds)}</span>
+          </li>
+        ))}
+      </ol>
     </Card>
   );
 }

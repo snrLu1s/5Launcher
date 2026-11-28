@@ -31,6 +31,7 @@ import { Button, Card, EmptyState, Icon, IconButton, ModIcon, RowSkeletons, Tag 
 import { openUpdates } from "../components/UpdatesDialog";
 import { fetchPackage, modActions, profileActions, refreshProfiles } from "../lib/actions";
 import { errorText } from "../lib/errors";
+import { formatDuration } from "../lib/format";
 import { type ProfileTab, useUi } from "../stores/ui";
 import { ConfigEditor } from "./ConfigEditor";
 import { SnapshotsView } from "./SnapshotsView";
@@ -196,6 +197,12 @@ function ProfileHeader({ profile }: { profile: Profile }) {
           <h1 className="truncate text-[22px] font-bold leading-tight text-ink">{profile.name}</h1>
           <div className="mt-0.5 flex gap-4 text-xs text-ink-dim">
             <span>{t("profiles.mods", { count: profile.modCount })}</span>
+            {profile.playtime.seconds >= 60 && (
+              <span>
+                {t("stats.profileLine", { total: formatDuration(profile.playtime.seconds) })}
+                {profile.playtime.together >= 60 && ` · ${t("stats.profileTogether", { together: formatDuration(profile.playtime.together) })}`}
+              </span>
+            )}
             <span>
               {t("mods.lockHash")}: <span className="text-phosphor">{profile.lockHash.slice(0, 12)}</span>
             </span>

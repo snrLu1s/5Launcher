@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const EVENT: &str = "game://state";
 const PROCESS: &str = "Lethal Company.exe";
@@ -72,6 +72,12 @@ pub fn follow(app: AppHandle, watch: Arc<GameWatch>, profile_id: Option<String>)
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
         tracing::info!(profile = ?profile_id, "game exited");
+        if let (Some(id), Some(start)) = (&profile_id, started_at) {
+            let ended = chrono::Utc::now().timestamp();
+            if let Err(err) = crate::stats::record_session(&app.state::<crate::AppState>().db, id, ended - start, ended) {
+                tracing::warn!(%err, "could not record the play time");
+            }
+        }
         publish(&app, &watch, None, GameRun { profile_id, running: false, started_at, exited: true });
     });
 }

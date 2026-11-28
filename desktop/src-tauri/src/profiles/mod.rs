@@ -30,6 +30,10 @@ pub struct Profile {
     pub mod_count: usize,
     pub lock_hash: String,
     pub path: String,
+    pub playtime: crate::stats::Playtime,
+    /// The group this profile follows, and the group build it last matched.
+    pub group_id: Option<String>,
+    pub applied_rev: i64,
 }
 
 pub fn require(db: &Db, id: &str) -> AppResult<String> {
@@ -64,7 +68,11 @@ fn insert_profile(db: &Db, name: &str) -> AppResult<String> {
 fn load(state: &AppState, id: String, name: String, created_at: i64) -> Profile {
     let dir = state.paths.profile(&id);
     let lock = Lock::read(&dir).unwrap_or_default();
+    let group = meta::ProfileMeta::read(&dir).ok().and_then(|meta| meta.group);
     Profile {
+        playtime: crate::stats::playtime(&state.db, &id),
+        group_id: group.as_ref().map(|link| link.group_id.clone()),
+        applied_rev: group.map_or(0, |link| link.applied_rev),
         mod_count: lock.mods.iter().filter(|m| !crate::install::layout::is_loader(&m.id)).count(),
         lock_hash: lock.hash,
         path: dir.to_string_lossy().to_string(),

@@ -157,6 +157,17 @@ describe("presence and proposals", () => {
     expect((await call("GET", `/v1/groups/${group.id}/presence`, owner.token)).body[0].lobby).toBeNull();
   });
 
+  it("adds up play time per member and caps silly values", async () => {
+    const owner = await user("Owner");
+    const group = (await call("POST", "/v1/groups", owner.token, { name: "G" })).body;
+    const path = `/v1/groups/${group.id}/playtime`;
+    expect((await call("POST", path, owner.token, { seconds: 600, together: 900 })).status).toBe(204);
+    await call("POST", path, owner.token, { seconds: 10 ** 9, together: "x" });
+    expect((await call("GET", path, owner.token)).body).toEqual([{ userId: owner.userId, nickname: "Owner", seconds: 600 + 86400, together: 600 }]);
+    const outsider = await user("Outsider");
+    expect((await call("POST", path, outsider.token, { seconds: 1 })).status).toBe(404);
+  });
+
   it("counts votes and lets only admins resolve", async () => {
     const owner = await user("Owner");
     const member = await user("Member");

@@ -118,7 +118,7 @@ pub struct Proposal {
     pub my_vote: i64,
 }
 
-fn client<'a>(state: &'a AppState, require_token: bool) -> AppResult<SyncClient<'a>> {
+pub(crate) fn client<'a>(state: &'a AppState, require_token: bool) -> AppResult<SyncClient<'a>> {
     let token = state.db.setting(TOKEN_KEY)?;
     if require_token && token.is_none() {
         return Err(AppError::Sync(SyncErrorKind::NotSignedIn, "Sign in to use groups.".into()));

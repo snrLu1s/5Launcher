@@ -13,6 +13,7 @@ mod links;
 mod logs;
 mod paths;
 mod profiles;
+mod stats;
 mod sync;
 mod thunderstore;
 mod window;
@@ -139,6 +140,12 @@ pub fn run() {
             window::set_window_mica,
             game::game_info,
             game::watch::game_state,
+            stats::add_together_time,
+            stats::set_profile_crashed,
+            stats::profile_cover,
+            stats::set_profile_cover,
+            stats::sync_add_playtime,
+            stats::sync_playtime,
             crash::analyze_crash,
             cache::cache_usage,
             cache::clean_cache,

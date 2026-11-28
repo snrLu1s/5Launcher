@@ -3,6 +3,7 @@ import type {
   ConfigChange,
   ConfigFile,
   ConfigFileInfo,
+  Cover,
   GameInfo,
   ImportPreview,
   InstallPlan,
@@ -59,6 +60,10 @@ export const api = {
     invoke<void>("set_mod_enabled", { profileId, id, enabled }),
   setAllModsEnabled: (profileId: string, enabled: boolean) => invoke<void>("set_all_mods_enabled", { profileId, enabled }),
   removeDisabledMods: (profileId: string) => invoke<number>("remove_disabled_mods", { profileId }),
+  addTogetherTime: (profileId: string, seconds: number) => invoke<void>("add_together_time", { profileId, seconds }),
+  setProfileCrashed: (profileId: string, crashed: boolean) => invoke<void>("set_profile_crashed", { profileId, crashed }),
+  profileCover: (profileId: string) => invoke<Cover>("profile_cover", { profileId }),
+  setProfileCover: (profileId: string, path: string | null) => invoke<void>("set_profile_cover", { profileId, path }),
   cancelJob: (jobId: string) => invoke<boolean>("cancel_job", { jobId }),
 
   launcherLogDir: () => invoke<string>("launcher_log_dir"),

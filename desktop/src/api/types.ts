@@ -10,6 +10,14 @@ export interface GameInfo {
   activeProfile: string | null;
 }
 
+export interface Playtime {
+  seconds: number;
+  /** Seconds in the same lobby as members of the profile's group. */
+  together: number;
+  lastPlayed: number | null;
+  crashed: boolean;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -17,6 +25,21 @@ export interface Profile {
   modCount: number;
   lockHash: string;
   path: string;
+  playtime: Playtime;
+  groupId: string | null;
+  appliedRev: number;
+}
+
+export interface Cover {
+  custom: string | null;
+  icons: string[];
+}
+
+export interface MemberPlaytime {
+  userId: string;
+  nickname: string;
+  seconds: number;
+  together: number;
 }
 
 export interface ProfileMod {

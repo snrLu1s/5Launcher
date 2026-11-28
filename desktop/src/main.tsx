@@ -21,6 +21,7 @@ import { UpdatesDialog } from "./components/UpdatesDialog";
 import { useDiscordPresence, useGameWatch } from "./lib/game";
 import { useBackgroundListingRefresh } from "./lib/listing";
 import { useSyncBackground } from "./lib/sync";
+import { HomeScreen } from "./screens/HomeScreen";
 import { ModsScreen } from "./screens/ModsScreen";
 import { type Screen, useUi } from "./stores/ui";
 
@@ -31,6 +32,7 @@ const queryClient = new QueryClient({
 // The profile screen is what opens first; the rest load on first visit, with their heavy parts
 // (HTML sanitising for readmes, the group screen) kept out of the start-up bundle.
 const SCREENS: Record<Screen, React.ComponentType> = {
+  home: HomeScreen,
   mods: ModsScreen,
   browse: lazy(() => import("./screens/BrowseScreen").then((m) => ({ default: m.BrowseScreen }))),
   group: lazy(() => import("./screens/GroupScreen").then((m) => ({ default: m.GroupScreen }))),
@@ -78,7 +80,7 @@ function App() {
       <Sidebar />
       <main className="relative min-w-0 flex-1">
         {/* Content scrolls under the floating glass bars, which is what makes them look like glass. */}
-        <div key={screen} className="absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-pane)] pb-4 pt-[60px]">
+        <div key={screen} className="absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-pane)] pb-4 pt-[52px]">
           <Suspense fallback={null}>
             <Current />
           </Suspense>

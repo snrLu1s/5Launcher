@@ -2,6 +2,12 @@ import i18n from "../i18n";
 
 const UNITS = ["B", "KB", "MB", "GB"];
 
+/** "35 min", "12 h": play time at a glance. */
+export function formatDuration(seconds: number): string {
+  if (seconds < 3600) return i18n.t("stats.minutes", { count: Math.max(1, Math.round(seconds / 60)) });
+  return i18n.t("stats.hours", { count: Math.round(seconds / 3600) });
+}
+
 export function formatBytes(bytes: number): string {
   let value = bytes;
   let unit = 0;

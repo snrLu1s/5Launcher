@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type Screen = "mods" | "browse" | "group" | "settings" | "logs";
+export type Screen = "home" | "mods" | "browse" | "group" | "settings" | "logs";
 export type Theme = "console" | "white" | "black" | "minimal";
 export type ProfileTab = "mods" | "configs" | "snapshots";
 
@@ -18,6 +18,9 @@ interface UiState {
   renamingProfileId: string | null;
   profileTab: ProfileTab;
   configPath: string | null;
+  /** The sort Thunderstore opens with, e.g. from "See all" under Trending. */
+  browseSort: import("../api/types").SortOrder;
+  openBrowse: (sort: import("../api/types").SortOrder) => void;
   openConfig: (path: string | null) => void;
   setProfileTab: (tab: ProfileTab) => void;
   setRenamingProfileId: (id: string | null) => void;
@@ -34,7 +37,9 @@ interface UiState {
 export const useUi = create<UiState>()(
   persist(
     (set) => ({
-      screen: "mods",
+      screen: "home",
+      browseSort: "popular",
+      openBrowse: (browseSort) => set({ screen: "browse", browseSort }),
       profileId: null,
       scanlines: true,
       theme: "console",

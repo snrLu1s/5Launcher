@@ -5,6 +5,7 @@ import type {
   GroupDetails,
   GroupEvent,
   HistoryItem,
+  MemberPlaytime,
   MemberState,
   Proposal,
   PublishPreview,
@@ -36,6 +37,8 @@ export const syncApi = {
   heartbeat: (groupId: string, playing: boolean, seenEvent: number | null) =>
     invoke<{ latestEvent: number; unread: number } | null>("sync_heartbeat", { groupId, playing, seenEvent }),
   events: (groupId: string, before: number | null) => invoke<GroupEvent[]>("sync_events", { groupId, before }),
+  addPlaytime: (groupId: string, seconds: number, together: number) => invoke<void>("sync_add_playtime", { groupId, seconds, together }),
+  playtime: (groupId: string) => invoke<MemberPlaytime[]>("sync_playtime", { groupId }),
   presence: (groupId: string) => invoke<MemberState[]>("sync_presence", { groupId }),
 
   proposals: (groupId: string) => invoke<Proposal[]>("sync_proposals", { groupId }),

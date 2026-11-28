@@ -1,21 +1,47 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ClipboardList, Copy, Eraser, FileDown, FolderOpen, Import, Pencil, Play, Plus, Power, PowerOff, Share2, Trash2 } from "lucide-react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getVersion } from "@tauri-apps/api/app";
+import {
+  ClipboardList,
+  Clock,
+  Copy,
+  Eraser,
+  FileDown,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  House,
+  ImageMinus,
+  ImagePlus,
+  Layers,
+  type LucideIcon,
+  Pencil,
+  Play,
+  Power,
+  PowerOff,
+  ScrollText,
+  Settings,
+  Share2,
+  Store,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { useUnreadTotal } from "../lib/feed";
+import { formatDuration } from "../lib/format";
+import { chooseCover, newFolder, useLibrary } from "../lib/library";
+import type { Screen } from "../stores/ui";
 import { syncApi } from "../api/sync";
 import { useAccount } from "../lib/sync";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import type { Profile } from "../api/types";
 import { bulkActions, profileActions, refreshProfiles } from "../lib/actions";
-import { errorText, isCancelled } from "../lib/errors";
-import { runJob } from "../lib/jobs";
+import { errorText } from "../lib/errors";
 import { useUi } from "../stores/ui";
-import { motion } from "motion/react";
-import { SPRING_FLOW, useDroplet } from "../lib/motion";
 import { useRefraction } from "../lib/refraction";
 import { contextMenuHandler, type MenuItem } from "./ContextMenu";
-import { openImport } from "./ImportDialog";
-import { Button, Icon, IconButton, Skeleton } from "./ui";
+import { Icon, Skeleton } from "./ui";
 
 export function useProfiles() {
   return useQuery({ queryKey: ["profiles"], queryFn: api.listProfiles });
@@ -54,8 +80,17 @@ export function useProfileMenu() {
   const full = (profile: Profile): MenuItem[] => {
     const locked = buildLock(profile.id);
     const editing = { disabled: !!locked, title: locked };
+    const custom = !!queryClient.getQueryData<{ custom: string | null }>(["cover", profile.id])?.custom;
+    const { folders, placement, place } = useLibrary.getState();
+    const time = profile.playtime;
+    const stats = time.seconds >= 60
+      ? time.together >= 60
+        ? t("stats.menuTogether", { total: formatDuration(time.seconds), together: formatDuration(time.together) })
+        : t("stats.menu", { total: formatDuration(time.seconds) })
+      : t("stats.none");
     return [
       { label: t("play.play"), icon: Play, onSelect: () => profileActions.launch(profile.id) },
+      { label: stats, icon: Clock, disabled: true },
       { separator: true },
       { label: t("profiles.rename"), icon: Pencil, onSelect: () => setRenamingProfileId(profile.id) },
       { label: t("profiles.clone"), icon: Copy, onSelect: () => profileActions.clone(profile, queryClient) },
@@ -68,6 +103,25 @@ export function useProfileMenu() {
         children: [
           { label: t("menu.plainText"), onSelect: () => bulkActions.copyList(profile, "plain") },
           { label: t("menu.forDiscord"), onSelect: () => bulkActions.copyList(profile, "discord") },
+        ],
+      },
+      { label: t("cover.change"), icon: ImagePlus, onSelect: () => chooseCover(queryClient, profile.id) },
+      ...(custom ? [{ label: t("cover.reset"), icon: ImageMinus, onSelect: () => chooseCover(queryClient, profile.id, true) }] : []),
+      {
+        label: t("library.moveTo"),
+        icon: FolderInput,
+        children: [
+          { label: t("library.noFolder"), checked: !placement[profile.id], onSelect: () => place(profile.id, null) },
+          ...folders.map((folder): MenuItem => ({ label: folder.name, icon: Folder, checked: placement[profile.id] === folder.id, onSelect: () => place(profile.id, folder.id) })),
+          { separator: true },
+          {
+            label: t("library.newFolder"),
+            icon: FolderPlus,
+            onSelect: async () => {
+              const id = await newFolder();
+              if (id) place(profile.id, id);
+            },
+          },
         ],
       },
       { separator: true },
@@ -83,14 +137,27 @@ export function useProfileMenu() {
   return (profile: Profile) => contextMenuHandler(() => short(profile), () => full(profile));
 }
 
+const NAV: { value: Screen; icon: LucideIcon }[] = [
+  { value: "home", icon: House },
+  { value: "mods", icon: Layers },
+  { value: "browse", icon: Store },
+  { value: "group", icon: Users },
+  { value: "logs", icon: ScrollText },
+  { value: "settings", icon: Settings },
+];
+
 export function Sidebar() {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const { profileId, setProfileId, setScreen, showToast, renamingProfileId } = useUi();
+  const { screen, setScreen, profileId, setProfileId, renamingProfileId } = useUi();
   const profiles = useProfiles();
   const profileMenu = useProfileMenu();
-  const [newName, setNewName] = useState("");
+  const account = useAccount().data;
+  const unread = useUnreadTotal();
+  const [version, setVersion] = useState("");
   const glass = useRefraction<HTMLElement>({ strength: 42, band: 26 });
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
+  }, []);
 
   const select = (profile: Profile) => {
     setProfileId(profile.id);
@@ -98,115 +165,65 @@ export function Sidebar() {
     api.setActiveProfile(profile.id).catch(() => {});
   };
 
-  const create = useMutation({
-    mutationFn: async (name: string) => {
-      const profile = await api.createProfile(name);
-      setProfileId(profile.id);
-      setScreen("mods");
-      await queryClient.invalidateQueries({ queryKey: ["profiles"] });
-      await runJob(t("profiles.installingLoader"), (jobId) => api.installMods(profile.id, [], jobId));
-      return profile;
-    },
-    onSuccess: () => setNewName(""),
-    onError: (error) => {
-      if (!isCancelled(error)) showToast(errorText(error));
-    },
-    onSettled: () => refreshProfiles(queryClient),
-  });
-
   return (
-    <aside ref={glass.ref} style={glass.style} className="glass app-side flex w-60 shrink-0 flex-col overflow-hidden rounded-[var(--radius-pane)]">
+    <aside ref={glass.ref} style={glass.style} className="glass app-side flex w-56 shrink-0 flex-col overflow-hidden rounded-[var(--radius-pane)]">
       {glass.filter}
-      <div data-tauri-drag-region className="flex items-center gap-3 px-4 pb-3 pt-4">
-        <img src="/logo.png" alt="" draggable={false} className="pointer-events-none h-9 w-9 rounded-[var(--radius-btn)]" />
-        <div className="pointer-events-none">
-          <div className="font-display text-base font-bold tracking-[0.06em] text-ink">5Launcher</div>
-          <div className="text-[10px] uppercase tracking-[0.3em] text-ink-dim">Lethal Company</div>
-        </div>
+      <div data-tauri-drag-region className="flex items-center gap-2.5 px-3.5 pb-2 pt-3.5">
+        <img src="/logo.png" alt="" draggable={false} className="pointer-events-none h-7 w-7 rounded-[var(--radius-btn)]" />
+        <div className="pointer-events-none font-display text-[15px] font-bold tracking-[0.04em] text-ink">5Launcher</div>
       </div>
 
-      <div className="px-4 pb-2 pt-2 text-[10px] font-bold uppercase tracking-[0.3em] text-ink-faint">{t("profiles.title")}</div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2">
-        {profiles.isPending && [0, 1, 2].map((index) => <Skeleton key={index} className="h-12" />)}
-        {profiles.data?.length === 0 && <p className="px-2 py-2 text-xs leading-relaxed text-ink-dim">{t("profiles.empty")}</p>}
+      <nav className="space-y-px px-2 pb-2">
+        {NAV.map(({ value, icon }) => (
+          <button
+            key={value}
+            onClick={() => setScreen(value)}
+            className={`flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-item)] px-2.5 text-left text-[13.5px] transition-colors duration-100 ${
+              screen === value ? "nav-active bg-panel-hover font-semibold text-ink" : "text-ink-dim hover:bg-panel-hover hover:text-ink"
+            }`}
+          >
+            <Icon icon={icon} size={16} className={screen === value ? "text-signal" : ""} />
+            <span className="flex-1">{t(`nav.${value}`)}</span>
+            {value === "group" && unread > 0 && (
+              <span className="rounded-[var(--radius-tag)] bg-signal px-1.5 text-[10px] font-semibold leading-4 text-on-signal">{unread > 99 ? "99+" : unread}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      <div className="px-4 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-faint">{t("profiles.title")}</div>
+      <div className="min-h-0 flex-1 space-y-px overflow-y-auto px-2">
+        {profiles.isPending && [0, 1, 2].map((index) => <Skeleton key={index} className="h-7" />)}
+        {profiles.data?.length === 0 && <p className="px-2 py-1 text-xs text-ink-dim">{t("profiles.empty")}</p>}
         {profiles.data?.map((profile) =>
           profile.id === renamingProfileId ? (
             <RenameField key={profile.id} profile={profile} />
           ) : (
-            <ProfileItem
+            <button
               key={profile.id}
-              profile={profile}
-              active={profile.id === profileId}
-              onSelect={() => select(profile)}
+              onClick={() => select(profile)}
               onContextMenu={profileMenu(profile)}
-            />
+              className={`flex h-7 w-full items-center gap-2 rounded-[var(--radius-item)] px-2.5 text-left text-[13px] transition-colors duration-100 ${
+                profile.id === profileId ? "bg-signal/10 text-ink" : "text-ink-dim hover:bg-panel-hover hover:text-ink"
+              }`}
+            >
+              <span className="flex-1 truncate">{profile.name}</span>
+              <span className="text-[11px] text-ink-faint">{profile.modCount}</span>
+            </button>
           ),
         )}
-      </nav>
-
-      <div className="border-t border-line px-3 pt-3">
-        <Button className="w-full" variant="outline" icon={Import} onClick={openImport}>
-          {t("import.button")}
-        </Button>
       </div>
-      <form
-        className="flex gap-2 p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (newName.trim()) create.mutate(newName.trim());
-        }}
-      >
-        <input
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
-          placeholder={t("profiles.namePlaceholder")}
-          maxLength={48}
-          className="min-w-0 flex-1 border border-line-bright px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-signal"
-        />
-        <IconButton type="submit" variant="primary" icon={Plus} label={t("profiles.new")} disabled={!newName.trim() || create.isPending} />
-      </form>
+
+      <div className="flex items-center gap-2.5 border-t border-line px-3.5 py-2.5">
+        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-panel-raised text-xs font-bold text-ink">
+          {(account?.nickname ?? "?").slice(0, 1).toUpperCase()}
+        </div>
+        <div className="min-w-0 leading-tight">
+          <div className="truncate text-[13px] font-semibold text-ink">{account?.nickname ?? t("home.notSignedIn")}</div>
+          <div className="text-[11px] text-ink-faint">v{version}</div>
+        </div>
+      </div>
     </aside>
-  );
-}
-
-function ProfileItem({
-  profile,
-  active,
-  onSelect,
-  onContextMenu,
-}: {
-  profile: Profile;
-  active: boolean;
-  onSelect: () => void;
-  onContextMenu: (event: React.MouseEvent) => void;
-}) {
-  const { t } = useTranslation();
-  const droplet = useDroplet(0.5);
-  return (
-    <motion.button
-      onClick={onSelect}
-      onContextMenu={onContextMenu}
-      {...droplet.handlers}
-      style={droplet.style}
-      className={`group relative isolate block w-full touch-none rounded-[var(--radius-item)] px-2.5 py-1.5 text-left transition-colors duration-150 ${
-        active ? "text-signal" : "text-ink hover:bg-panel-hover"
-      }`}
-    >
-      {active && (
-        <motion.span layoutId="profile-active" transition={SPRING_FLOW} className="liquid-pill absolute inset-0 -z-10 rounded-[var(--radius-item)]" />
-      )}
-      <div className="flex items-center gap-1 truncate text-[13.5px] font-semibold">
-        <Icon
-          icon={ChevronRight}
-          size={14}
-          className={`transition-all duration-300 ${active ? "" : "-ml-1 opacity-0 group-hover:ml-0 group-hover:opacity-60"}`}
-        />
-        <span className="truncate">{profile.name}</span>
-      </div>
-      <div className={`pl-[18px] text-xs ${active ? "text-signal/80" : "text-ink-dim"}`}>
-        {t("profiles.mods", { count: profile.modCount })}
-      </div>
-    </motion.button>
   );
 }
 

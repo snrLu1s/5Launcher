@@ -542,6 +542,38 @@ const resolveProposal: Handler = async (context) => {
   return new Response(null, { status: 204 });
 };
 
+/** One session can not honestly be longer than a day; anything bigger is a bug or abuse. */
+const MAX_SESSION = 24 * 3600;
+
+const addPlaytime: Handler = async (context) => {
+  const caller = await authenticate(context);
+  const groupId = context.params.group;
+  await membership(context.env, groupId, caller.userId);
+  const body = await readJson<{ seconds?: unknown; together?: unknown }>(context.request);
+  const clamp = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.min(MAX_SESSION, Math.max(0, Math.floor(value))) : 0);
+  const seconds = clamp(body.seconds);
+  const together = Math.min(seconds, clamp(body.together));
+  await context.env.DB.prepare(
+    `INSERT INTO playtime (group_id, user_id, seconds, together) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT(group_id, user_id) DO UPDATE SET seconds = seconds + excluded.seconds, together = together + excluded.together`,
+  )
+    .bind(groupId, caller.userId, seconds, together)
+    .run();
+  return new Response(null, { status: 204 });
+};
+
+const getPlaytime: Handler = async (context) => {
+  const caller = await authenticate(context);
+  await membership(context.env, context.params.group, caller.userId);
+  const rows = await context.env.DB.prepare(
+    `SELECT p.user_id AS userId, u.nickname, p.seconds, p.together
+     FROM playtime p JOIN users u ON u.id = p.user_id WHERE p.group_id = ?1 ORDER BY p.seconds DESC`,
+  )
+    .bind(context.params.group)
+    .all<{ userId: string; nickname: string; seconds: number; together: number }>();
+  return json(rows.results);
+};
+
 const routes: [string, string, Handler][] = [
   ["POST", "/v1/devices", register],
   ["POST", "/v1/devices/link", createLinkCode],
@@ -561,6 +593,8 @@ const routes: [string, string, Handler][] = [
   ["PUT", "/v1/groups/:group/presence", putPresence],
   ["GET", "/v1/groups/:group/presence", getPresence],
   ["GET", "/v1/groups/:group/events", groupEvents],
+  ["POST", "/v1/groups/:group/playtime", addPlaytime],
+  ["GET", "/v1/groups/:group/playtime", getPlaytime],
   ["GET", "/v1/groups/:group/proposals", listProposals],
   ["POST", "/v1/groups/:group/proposals", createProposal],
   ["PUT", "/v1/proposals/:proposal/vote", vote],
