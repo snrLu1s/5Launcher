@@ -32,12 +32,12 @@ export function Header() {
     label: t(`nav.${value}`),
     badge:
       value === "group" && unread > 0 ? (
-        <span className="animate-pop rounded-full bg-signal px-1.5 text-[10px] leading-4 text-on-signal">{unread > 99 ? "99+" : unread}</span>
+        <span className="rounded-[var(--radius-tag)] bg-signal px-1.5 text-[10px] leading-4 text-on-signal">{unread > 99 ? "99+" : unread}</span>
       ) : null,
   }));
 
   return (
-    <header ref={glass.ref} style={glass.style} data-tauri-drag-region className="glass flex items-center gap-2 rounded-full px-1.5 py-1.5">
+    <header ref={glass.ref} style={glass.style} data-tauri-drag-region className="glass app-bar flex items-center gap-2 rounded-[var(--radius-pane)] px-1.5 py-1.5">
       {glass.filter}
       <nav>
         <Segmented items={items} value={screen} onChange={setScreen} />
@@ -47,13 +47,13 @@ export function Header() {
       <IconButton
         icon={Gamepad2}
         label={t("play.vanillaHint")}
-        className="h-10 w-10"
+        className="h-9 w-9"
         disabled={!!run}
         onClick={() => profileActions.launch(null)}
       />
       <Button
         variant="primary"
-        className="min-w-36 px-6 text-sm"
+        className="play h-9 min-w-32 px-5 text-sm"
         icon={run ? (run.running ? Gamepad2 : Loader2) : Play}
         disabled={!profileId || !!run}
         title={profile ? t("play.withProfile", { name: profile.name }) : undefined}

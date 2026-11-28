@@ -77,6 +77,59 @@ export const profileActions = {
     }),
 };
 
+const DISCORD_LIMIT = 2000;
+
+/** "Name — version" per line; the Discord flavour is a markdown list that fits one message. */
+export function modListText(mods: ProfileMod[], format: "plain" | "discord", title: string) {
+  if (format === "plain") return mods.map((mod) => `${mod.name} — ${mod.version}`).join("\n");
+  const lines = [`**${title}** (${mods.length})`];
+  for (const [index, mod] of mods.entries()) {
+    const line = `- ${mod.name} — \`${mod.version}\``;
+    const rest = t("menu.andMore", { count: mods.length - index });
+    if ([...lines, line, rest].join("\n").length > DISCORD_LIMIT) {
+      lines.push(rest);
+      break;
+    }
+    lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+export const bulkActions = {
+  copyList: (profile: Profile, format: "plain" | "discord") =>
+    attempt(async () => {
+      const mods = (await api.profileMods(profile.id)).filter((mod) => !mod.isLoader);
+      await navigator.clipboard.writeText(modListText(mods, format, profile.name));
+      useUi.getState().showToast(t("menu.listCopied", { count: mods.length }));
+    }),
+
+  setAll: (profile: Profile, enabled: boolean, queryClient: QueryClient) =>
+    attempt(async () => {
+      await api.setAllModsEnabled(profile.id, enabled);
+      refreshProfiles(queryClient, profile.id);
+    }),
+
+  removeDisabled: (profile: Profile, queryClient: QueryClient) =>
+    attempt(async () => {
+      const disabled = (await api.profileMods(profile.id)).filter((mod) => !mod.enabled && !mod.isLoader);
+      if (disabled.length === 0) {
+        useUi.getState().showToast(t("menu.noDisabled"));
+        return;
+      }
+      const names = disabled.map((mod) => `${mod.name} ${mod.version}`).join("\n");
+      const ok = await confirmAction({
+        title: t("menu.removeDisabledTitle", { count: disabled.length }),
+        message: `${names}\n\n${t("menu.removeDisabledHint")}`,
+        confirmLabel: t("mods.remove"),
+        danger: true,
+      });
+      if (!ok) return;
+      const removed = await api.removeDisabledMods(profile.id);
+      useUi.getState().showToast(t("menu.removedDisabled", { count: removed }));
+      refreshProfiles(queryClient, profile.id);
+    }),
+};
+
 export const modActions = {
   toggle: (profileId: string, mod: ProfileMod, queryClient: QueryClient) =>
     attempt(async () => {

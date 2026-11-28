@@ -11,16 +11,16 @@ type Size = "sm" | "md";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "border-signal bg-signal text-on-signal font-semibold shadow-[var(--accent-glow)] hover:bg-signal-bright hover:border-signal-bright",
-  outline: "border-signal/60 bg-signal/8 text-signal hover:bg-signal/16 hover:border-signal",
-  phosphor: "border-phosphor/50 bg-phosphor/8 text-phosphor hover:bg-phosphor/16 hover:border-phosphor",
-  ghost: "border-line-bright bg-panel/60 text-ink-dim hover:border-ink-faint hover:text-ink hover:bg-panel-hover",
-  danger: "border-alarm/60 bg-alarm/8 text-alarm hover:bg-alarm hover:text-on-signal hover:border-alarm",
+    "border-signal bg-signal text-on-signal font-semibold hover:bg-signal-bright hover:border-signal-bright",
+  outline: "border-signal/50 bg-transparent text-signal hover:bg-signal/10 hover:border-signal",
+  phosphor: "border-phosphor/40 bg-transparent text-phosphor hover:bg-phosphor/10 hover:border-phosphor",
+  ghost: "border-line-bright bg-transparent text-ink-dim hover:border-ink-faint hover:text-ink hover:bg-panel-hover",
+  danger: "border-alarm/50 bg-transparent text-alarm hover:bg-alarm hover:text-on-signal hover:border-alarm",
 };
 
 const SIZES: Record<Size, string> = {
-  sm: "h-7 px-3 text-[11px]",
-  md: "h-9 px-4 text-xs",
+  sm: "h-7 px-2.5 text-xs",
+  md: "h-8 px-3.5 text-[13px]",
 };
 
 /** One stroke width for every icon keeps the set looking like a single family. */
@@ -44,9 +44,7 @@ export function Button({
       {...props}
       {...droplet.handlers}
       style={droplet.style}
-      whileHover={props.disabled ? undefined : { scale: 1.035 }}
-      transition={SPRING_FLOW}
-      className={`inline-flex touch-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border uppercase tracking-[0.12em] transition-colors duration-200 hover:shadow-[var(--accent-glow)] disabled:pointer-events-none disabled:opacity-35 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+      className={`btn inline-flex touch-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-btn)] border transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
     >
       {icon && <Icon icon={icon} size={size === "sm" ? 13 : 15} />}
       {children}
@@ -68,11 +66,9 @@ export function IconButton({
       {...props}
       {...droplet.handlers}
       style={droplet.style}
-      whileHover={props.disabled ? undefined : { scale: 1.08 }}
-      transition={SPRING_FLOW}
       title={label}
       aria-label={label}
-      className={`inline-flex h-8 w-8 touch-none items-center justify-center rounded-full border transition-colors duration-200 disabled:pointer-events-none disabled:opacity-35 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex h-8 w-8 touch-none items-center justify-center rounded-[var(--radius-btn)] border transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35 ${VARIANTS[variant]} ${className}`}
     >
       <Icon icon={icon} size={15} />
     </motion.button>
@@ -81,7 +77,7 @@ export function IconButton({
 
 export function SectionTitle({ children, icon }: { children: ReactNode; icon?: LucideIcon }) {
   return (
-    <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.25em] text-signal glow">
+    <h2 className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-ink-dim">
       {icon ? <Icon icon={icon} size={15} /> : <span className="term-only">{">"}</span>}
       {children}
     </h2>
@@ -97,22 +93,31 @@ export function Card({
   return (
     <div
       {...props}
-      className={`glass-card rounded-[var(--radius-lg)] transition-[transform,background-color,box-shadow] duration-300 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:shadow-[var(--shadow)] ${
-        active ? "border-signal/60 bg-signal/10" : "hover:bg-panel-raised"
-      } ${className}`}
+      className={`glass-card rounded-[var(--radius-lg)] transition-colors duration-150 ${active ? "border-signal/60 bg-signal/10" : "hover:bg-panel-raised"} ${className}`}
     />
   );
 }
 
+/** An empty list says so in one line where the content would be, with the next step beside it. */
 export function EmptyState({ icon, title, hint, action }: { icon: LucideIcon; title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="flex animate-enter flex-col items-center px-6 py-16 text-center">
-      <div className="glass-card mb-5 flex h-16 w-16 items-center justify-center rounded-[var(--radius-lg)] text-signal">
-        <Icon icon={icon} size={28} className="glow" />
+    <div className="flex items-start gap-3 px-1 py-4">
+      <Icon icon={icon} size={18} className="mt-0.5 text-ink-faint" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-ink">{title}</p>
+        {hint && <p className="mt-0.5 max-w-xl text-xs text-ink-dim">{hint}</p>}
+        {action && <div className="mt-2.5">{action}</div>}
       </div>
-      <p className="font-display text-base text-ink">{title}</p>
-      {hint && <p className="mt-2 max-w-md text-sm text-ink-dim">{hint}</p>}
-      {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+
+export function Notice({ icon, text, children }: { icon: LucideIcon; text: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5 px-2 py-3 text-sm text-ink-dim">
+      <Icon icon={icon} size={16} className="text-ink-faint" />
+      <span className="flex-1">{text}</span>
+      {children}
     </div>
   );
 }
@@ -125,7 +130,7 @@ export function RowSkeletons({ count = 6, icon = 44 }: { count?: number; icon?: 
   return (
     <div className="space-y-2">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="glass-card flex gap-3 rounded-[var(--radius-md)] p-3">
+        <div key={index} className="flex gap-3 p-2.5">
           {icon > 0 && <div style={{ width: icon, height: icon }} className="skeleton shrink-0" />}
           <div className="flex-1 space-y-2 py-1">
             <Skeleton className="h-3 w-1/3" />
@@ -145,7 +150,7 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
         <div className="skeleton h-full w-full rounded-full opacity-70" />
       ) : (
         <div
-          className="h-full rounded-full bg-phosphor shadow-[0_0_10px_color-mix(in_srgb,var(--phosphor)_55%,transparent)] transition-[width] duration-300"
+          className="h-full rounded-full bg-phosphor transition-[width] duration-300"
           style={{ width: `${percent}%` }}
         />
       )}
@@ -171,10 +176,10 @@ export function Modal({ children, onClose, width = 560 }: { children: ReactNode;
       <motion.div
         ref={glass.ref}
         role="dialog"
-        className="glass-strong max-h-[82vh] overflow-y-auto p-6"
+        className="glass-strong max-h-[82vh] overflow-y-auto rounded-[var(--radius-pane)] p-5"
         style={{ width, ...glass.style }}
-        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.12, x: origin.x, y: origin.y, borderRadius: 200 }}
-        animate={{ opacity: 1, scale: 1, x: 0, y: 0, borderRadius: 26 }}
+        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.12, x: origin.x, y: origin.y }}
+        animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
         transition={SPRING_PANEL}
         onMouseDown={(event) => event.stopPropagation()}
       >
@@ -188,7 +193,7 @@ export function Modal({ children, onClose, width = 560 }: { children: ReactNode;
 /** Dialog heading: the terminal prompt only shows in the console theme. */
 export function DialogTitle({ children, tone = "signal", icon }: { children: ReactNode; tone?: "signal" | "alarm"; icon?: LucideIcon }) {
   return (
-    <h2 className={`mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] ${tone === "alarm" ? "text-alarm" : "text-signal glow"}`}>
+    <h2 className={`mb-2 flex items-center gap-2 text-[15px] font-semibold uppercase tracking-[0.12em] ${tone === "alarm" ? "text-alarm" : "text-ink"}`}>
       {icon ? <Icon icon={icon} size={17} /> : <span className="term-only">{">"}</span>}
       <span>{children}</span>
     </h2>
@@ -213,13 +218,13 @@ export function ModIcon({ src, size = 40 }: { src: string; size?: number }) {
 
 export function Tag({ tone, children }: { tone: "signal" | "phosphor" | "alarm" | "dim"; children: ReactNode }) {
   const tones = {
-    signal: "border-signal/40 text-signal bg-signal/12",
-    phosphor: "border-phosphor/40 text-phosphor bg-phosphor/12",
-    alarm: "border-alarm/40 text-alarm bg-alarm/12",
-    dim: "border-line-bright text-ink-dim bg-panel/60",
+    signal: "border-signal/35 text-signal bg-signal/8",
+    phosphor: "border-phosphor/30 text-phosphor bg-transparent",
+    alarm: "border-alarm/35 text-alarm bg-alarm/8",
+    dim: "border-line-bright text-ink-dim bg-transparent",
   };
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-px text-[10px] uppercase tracking-wider ${tones[tone]}`}>{children}</span>
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-tag)] border px-1.5 text-[10.5px] leading-4 uppercase tracking-wide ${tones[tone]}`}>{children}</span>
   );
 }
 

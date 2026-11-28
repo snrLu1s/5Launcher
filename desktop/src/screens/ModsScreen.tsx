@@ -23,7 +23,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import type { PackageDetails, Profile, ProfileIssue, ProfileMod, Side } from "../api/types";
-import { contextMenuHandler, type MenuItem, useContextMenu } from "../components/ContextMenu";
+import { type MenuItem, useContextMenu } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
 import { useProfileMenu, useProfiles } from "../components/Sidebar";
 import { Segmented } from "../components/Segmented";
@@ -61,7 +61,7 @@ export function ModsScreen() {
   return (
     <div className="flex h-full animate-enter flex-col">
       <ProfileHeader profile={profile} />
-      <div className="px-6 pb-1">
+      <div className="border-b border-line px-4 pb-1.5">
         <Segmented
           size="sm"
           items={TABS.map(({ value, icon }) => ({ value, icon, label: t(`profileTabs.${value}`) }))}
@@ -92,10 +92,10 @@ function ModList({ profile }: { profile: Profile }) {
   const latestById = new Map(updates.map((update) => [update.id, update.latest]));
 
   return (
-    <div className="space-y-2 px-6 py-5">
+    <div className="mod-list space-y-1 px-4 py-3">
       {updates.length > 0 && (
-        <Card className="flex items-center gap-3 border-signal/60 bg-signal/10 px-4 py-3">
-          <Icon icon={ArrowUpCircle} size={20} className="text-signal glow" />
+        <Card className="flex items-center gap-3 border-signal/50 bg-signal/8 px-3 py-2">
+          <Icon icon={ArrowUpCircle} size={18} className="text-signal" />
           <span className="flex-1 text-sm text-ink">{t("updates.available", { count: updates.length })}</span>
           <Button size="sm" variant="primary" onClick={() => openUpdates(profile.id, updates)}>
             {t("updates.review")}
@@ -105,7 +105,7 @@ function ModList({ profile }: { profile: Profile }) {
       {issues.length > 0 && <IssuesPanel issues={issues} />}
       {mods.isPending && <RowSkeletons count={4} />}
       {mods.isSuccess && loader.length === 0 && (
-        <Card className="flex items-center justify-between border-alarm/60 bg-alarm/10 px-4 py-3 text-alarm">
+        <Card className="flex items-center justify-between border-alarm/50 bg-alarm/8 px-3 py-2 text-alarm">
           <span>{t("errors.loader_missing")}</span>
           <Button variant="danger" onClick={() => requestInstall(profile.id, [{ id: "BepInEx-BepInExPack" }])}>
             BepInExPack
@@ -163,9 +163,9 @@ function IssuesPanel({ issues }: { issues: ProfileIssue[] }) {
   const issueText = useIssueText();
   const [open, setOpen] = useState(false);
   return (
-    <Card className="border-alarm/50 bg-alarm/8 px-4 py-3">
+    <Card className="border-alarm/40 bg-alarm/6 px-3 py-2">
       <button className="flex w-full items-center gap-3 text-left" onClick={() => setOpen(!open)}>
-        <Icon icon={CircleAlert} size={20} className="text-alarm glow" />
+        <Icon icon={CircleAlert} size={18} className="text-alarm" />
         <span className="flex-1 text-sm text-ink">{t("issues.found", { count: issues.length })}</span>
         <Icon icon={ChevronDown} size={16} className={`text-ink-dim transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
@@ -190,11 +190,11 @@ function ProfileHeader({ profile }: { profile: Profile }) {
   const setRenamingProfileId = useUi((state) => state.setRenamingProfileId);
 
   return (
-    <div className="px-6 pb-3 pt-5" onContextMenu={contextMenuHandler(() => profileMenu(profile))}>
+    <div className="px-4 pb-2 pt-3" onContextMenu={profileMenu(profile)}>
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold text-signal glow">{profile.name}</h1>
-          <div className="mt-1 flex gap-4 text-xs text-ink-dim">
+          <h1 className="truncate text-[22px] font-bold leading-tight text-ink">{profile.name}</h1>
+          <div className="mt-0.5 flex gap-4 text-xs text-ink-dim">
             <span>{t("profiles.mods", { count: profile.modCount })}</span>
             <span>
               {t("mods.lockHash")}: <span className="text-phosphor">{profile.lockHash.slice(0, 12)}</span>
@@ -318,13 +318,13 @@ function ModRow({
   };
 
   return (
-    <Card className="group flex items-center gap-4 px-4 py-3" onContextMenu={openMenu}>
+    <Card className="mod-row group flex items-center gap-3 px-3 py-2" onContextMenu={openMenu}>
       <div className={`transition-opacity ${mod.enabled ? "" : "opacity-40 grayscale"}`}>
-        <ModIcon src={mod.icon} size={44} />
+        <ModIcon src={mod.icon} size={36} />
       </div>
       <div className={`min-w-0 flex-1 transition-opacity ${mod.enabled ? "" : "opacity-50"}`}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate font-bold text-ink">{mod.name}</span>
+          <span className="truncate text-[13.5px] font-semibold text-ink">{mod.name}</span>
           <span className="text-xs text-phosphor">{mod.version}</span>
           <span className="text-xs text-ink-faint">· {mod.owner}</span>
           {mod.isLoader && <Tag tone="phosphor">{t("mods.loader")}</Tag>}
@@ -360,7 +360,7 @@ function ModRow({
             size="sm"
             variant={mod.enabled ? "phosphor" : "ghost"}
             icon={mod.enabled ? Power : PowerOff}
-            className="min-w-20"
+            className="min-w-[72px]"
             onClick={() => modActions.toggle(profile.id, mod, queryClient)}
           >
             {mod.enabled ? t("mods.enabled") : t("mods.disabled")}

@@ -7,6 +7,7 @@ import {
   Languages,
   MessageCircle,
   Monitor,
+  Rows3,
   Moon,
   Palette,
   Plug,
@@ -169,7 +170,7 @@ function UpdatesCard() {
   );
 }
 
-const THEME_ICONS: Record<Theme, LucideIcon> = { console: Monitor, white: Sun, black: Moon };
+const THEME_ICONS: Record<Theme, LucideIcon> = { console: Monitor, white: Sun, black: Moon, minimal: Rows3 };
 
 /** A miniature window painted with the theme's own variables, so it previews the real colours. */
 function ThemeTile({ theme, active, onSelect }: { theme: Theme; active: boolean; onSelect: () => void }) {
@@ -180,7 +181,7 @@ function ThemeTile({ theme, active, onSelect }: { theme: Theme; active: boolean;
       onClick={onSelect}
       aria-pressed={active}
       className={`press flex flex-1 flex-col gap-2 rounded-[var(--radius-md)] border p-2 text-left ${
-        active ? "border-signal bg-signal/10 shadow-[var(--accent-glow)]" : "border-line hover:border-line-bright"
+        active ? "border-signal bg-signal/10" : "border-line hover:border-line-bright"
       }`}
     >
       <div data-theme={theme} className="h-20 overflow-hidden rounded-[10px] p-1.5" style={{ background: "var(--bg-solid)" }}>

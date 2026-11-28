@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "./i18n";
 import "./index.css";
@@ -21,24 +21,32 @@ import { UpdatesDialog } from "./components/UpdatesDialog";
 import { useDiscordPresence, useGameWatch } from "./lib/game";
 import { useBackgroundListingRefresh } from "./lib/listing";
 import { useSyncBackground } from "./lib/sync";
-import { BrowseScreen } from "./screens/BrowseScreen";
 import { ModsScreen } from "./screens/ModsScreen";
-import { GroupScreen } from "./screens/GroupScreen";
-import { LogsScreen } from "./screens/LogsScreen";
-import { SettingsScreen } from "./screens/SettingsScreen";
 import { type Screen, useUi } from "./stores/ui";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } },
 });
 
-const SCREENS: Record<Screen, () => React.JSX.Element> = {
+// The profile screen is what opens first; the rest load on first visit, with their heavy parts
+// (HTML sanitising for readmes, the group screen) kept out of the start-up bundle.
+const SCREENS: Record<Screen, React.ComponentType> = {
   mods: ModsScreen,
-  browse: BrowseScreen,
-  group: GroupScreen,
-  settings: SettingsScreen,
-  logs: LogsScreen,
+  browse: lazy(() => import("./screens/BrowseScreen").then((m) => ({ default: m.BrowseScreen }))),
+  group: lazy(() => import("./screens/GroupScreen").then((m) => ({ default: m.GroupScreen }))),
+  settings: lazy(() => import("./screens/SettingsScreen").then((m) => ({ default: m.SettingsScreen }))),
+  logs: lazy(() => import("./screens/LogsScreen").then((m) => ({ default: m.LogsScreen }))),
 };
+
+/** Marks the page idle while the window is minimised or hidden; CSS pauses every animation then. */
+function useIdlePause() {
+  useEffect(() => {
+    const update = () => document.documentElement.toggleAttribute("data-idle", document.hidden);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+}
 
 /** The webview's own menu (Reload, Inspect) makes no sense in a launcher; text fields keep it for copy/paste. */
 document.addEventListener("contextmenu", (event) => {
@@ -49,7 +57,8 @@ document.addEventListener("contextmenu", (event) => {
 /** Follows the Windows "fewer animations" setting unless the user asked for full motion. */
 function MotionRoot({ children }: { children: React.ReactNode }) {
   const full = useUi((state) => state.fullMotion);
-  return <MotionConfig reducedMotion={full ? "never" : "user"}>{children}</MotionConfig>;
+  const minimal = useUi((state) => state.theme === "minimal");
+  return <MotionConfig reducedMotion={minimal ? "always" : full ? "never" : "user"}>{children}</MotionConfig>;
 }
 
 function App() {
@@ -61,15 +70,18 @@ function App() {
   useGameWatch();
   useDiscordPresence();
   useUpdateCheck();
+  useIdlePause();
   const Current = SCREENS[screen];
 
   return (
-    <div className={`flex h-full gap-2.5 p-2.5 ${scanlines && theme === "console" ? "crt" : ""}`}>
+    <div className={`app-shell flex h-full gap-2 p-2 ${scanlines && theme === "console" ? "crt" : ""}`}>
       <Sidebar />
       <main className="relative min-w-0 flex-1">
         {/* Content scrolls under the floating glass bars, which is what makes them look like glass. */}
-        <div key={screen} className="absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-xl)] pb-4 pt-[68px]">
-          <Current />
+        <div key={screen} className="absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-pane)] pb-4 pt-[60px]">
+          <Suspense fallback={null}>
+            <Current />
+          </Suspense>
         </div>
         <div className="absolute inset-x-0 top-0 z-20">
           <Header />

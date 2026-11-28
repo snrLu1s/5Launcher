@@ -183,6 +183,33 @@ pub async fn set_mod_enabled(state: State<'_, AppState>, profile_id: String, id:
     apply_blocking(&state, &profile_id, Some(current), Lock::from_mods(mods)).await
 }
 
+/// Every mod but the loader on or off at once.
+#[tauri::command]
+pub async fn set_all_mods_enabled(state: State<'_, AppState>, profile_id: String, enabled: bool) -> AppResult<()> {
+    let _busy = state.busy.claim(&profile_id)?;
+    let current = current_lock(&state, &profile_id)?;
+    let mods = current
+        .mods
+        .iter()
+        .map(|m| LockedMod { enabled: enabled || layout::is_loader(&m.id), ..m.clone() })
+        .collect();
+    apply_blocking(&state, &profile_id, Some(current), Lock::from_mods(mods)).await
+}
+
+/// Removes every disabled mod in one step, after a snapshot so it can be rolled back.
+#[tauri::command]
+pub async fn remove_disabled_mods(state: State<'_, AppState>, profile_id: String) -> AppResult<usize> {
+    let _busy = state.busy.claim(&profile_id)?;
+    let current = current_lock(&state, &profile_id)?;
+    let kept: Vec<LockedMod> = current.mods.iter().filter(|m| m.enabled || layout::is_loader(&m.id)).cloned().collect();
+    let removed = current.mods.len() - kept.len();
+    if removed > 0 {
+        crate::profiles::snapshots::create(&state.paths.profile(&profile_id), "uninstall")?;
+        apply_blocking(&state, &profile_id, Some(current), Lock::from_mods(kept)).await?;
+    }
+    Ok(removed)
+}
+
 #[tauri::command(async)]
 pub fn cancel_job(state: State<'_, AppState>, job_id: String) -> bool {
     state.jobs.cancel(&job_id)

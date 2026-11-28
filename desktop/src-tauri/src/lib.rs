@@ -206,6 +206,8 @@ pub fn run() {
             install::install_mods,
             install::uninstall_mod,
             install::set_mod_enabled,
+            install::set_all_mods_enabled,
+            install::remove_disabled_mods,
             install::cancel_job,
             logs::launcher_log_dir,
         ])

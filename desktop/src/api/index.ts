@@ -57,6 +57,8 @@ export const api = {
   uninstallMod: (profileId: string, id: string) => invoke<void>("uninstall_mod", { profileId, id }),
   setModEnabled: (profileId: string, id: string, enabled: boolean) =>
     invoke<void>("set_mod_enabled", { profileId, id, enabled }),
+  setAllModsEnabled: (profileId: string, enabled: boolean) => invoke<void>("set_all_mods_enabled", { profileId, enabled }),
+  removeDisabledMods: (profileId: string) => invoke<number>("remove_disabled_mods", { profileId }),
   cancelJob: (jobId: string) => invoke<boolean>("cancel_job", { jobId }),
 
   launcherLogDir: () => invoke<string>("launcher_log_dir"),

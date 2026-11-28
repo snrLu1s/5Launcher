@@ -52,7 +52,7 @@ function ConfirmDialog({
       <DialogTitle tone={dialog.danger ? "alarm" : "signal"} icon={dialog.danger ? TriangleAlert : undefined}>
         {dialog.title}
       </DialogTitle>
-      <p className="text-sm leading-relaxed text-ink">{dialog.message}</p>
+      <p className="max-h-64 overflow-y-auto whitespace-pre-line text-sm leading-relaxed text-ink">{dialog.message}</p>
       <div className="mt-6 flex justify-end gap-2">
         <Button ref={cancelRef} onClick={() => onFinish(false)}>
           {t("common.cancel")}

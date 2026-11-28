@@ -1,4 +1,6 @@
-import { Search, Copy, Download, ExternalLink, FolderInput, MousePointerClick, RefreshCw, SearchX, Star, Check, Users, CloudDownload, ChevronRight, Loader2 } from "lucide-react";
+import { ArrowUpCircle, Search, Copy, Download, ExternalLink, FolderInput, Power, RefreshCw, SearchX, Star, Check, Users, CloudDownload, ChevronRight, Loader2, X } from "lucide-react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { AnimatePresence, motion } from "motion/react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
@@ -6,11 +8,11 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { syncApi } from "../api/sync";
 import type { PackageSummary, SortOrder } from "../api/types";
-import { contextMenuHandler, type MenuItem } from "../components/ContextMenu";
+import { contextMenuHandler, type MenuItem, useContextMenu } from "../components/ContextMenu";
 import { requestInstall } from "../components/InstallDialog";
 import { SafeHtml } from "../components/SafeHtml";
 import { useProfiles } from "../components/Sidebar";
-import { Button, EmptyState, Icon, ModIcon, RowSkeletons, Skeleton, Tag } from "../components/ui";
+import { Button, Icon, IconButton, ModIcon, Notice, RowSkeletons, Skeleton, Tag } from "../components/ui";
 import { copyText, modActions } from "../lib/actions";
 import { formatBytes, formatCount, formatDate, formatDateTime } from "../lib/format";
 import { errorText } from "../lib/errors";
@@ -72,6 +74,23 @@ function usePackageMenu() {
   ];
 }
 
+const ROW_HEIGHT = 68;
+const PANEL_WIDTH = 440;
+
+/** What the current profile has of a package, for the marks in the list and the panel. */
+export type InstallState = { version: string; enabled: boolean; update: string | null } | null;
+
+function useInstalled() {
+  const profileId = useUi((state) => state.profileId);
+  const mods = useQuery({ queryKey: ["profileMods", profileId], queryFn: () => api.profileMods(profileId!), enabled: !!profileId });
+  const byId = new Map((mods.data ?? []).map((mod) => [mod.id.toLowerCase(), mod]));
+  return (fullName: string, latest?: string): InstallState => {
+    const mod = byId.get(fullName.toLowerCase());
+    if (!mod) return null;
+    return { version: mod.version, enabled: mod.enabled, update: latest && latest !== mod.version ? latest : null };
+  };
+}
+
 export function BrowseScreen() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -79,12 +98,14 @@ export function BrowseScreen() {
   const [sort, setSort] = useState<SortOrder>("popular");
   const [category, setCategory] = useState("");
   const [includeDeprecated, setIncludeDeprecated] = useState(false);
+  const [hideInstalled, setHideInstalled] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const deferredText = useDeferredValue(text);
   const status = useQuery({ queryKey: ["listingStatus"], queryFn: api.listingStatus });
   const categories = useQuery({ queryKey: ["categories"], queryFn: api.packageCategories });
   const refresh = useListingRefresh();
   const progress = useListingProgress();
+  const installed = useInstalled();
   const listRef = useRef<HTMLDivElement>(null);
   const firstLoad = progress?.stage === "chunks";
   const loaded = progress && progress.total > 0 && progress.stage !== "store" ? progress.done : null;
@@ -97,6 +118,13 @@ export function BrowseScreen() {
     queryClient.invalidateQueries({ queryKey: ["categories"] });
     if ((listRef.current?.scrollTop ?? 0) < 40) queryClient.invalidateQueries({ queryKey: ["search"] });
   }, [firstLoad, progress?.done, queryClient]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && !useContextMenu.getState().menu && setSelected(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
   const packageMenu = usePackageMenu();
 
   const filters = { text: deferredText, categories: category ? [category] : [], sort, includeDeprecated };
@@ -110,34 +138,39 @@ export function BrowseScreen() {
     },
     placeholderData: keepPreviousData,
   });
-  const items = results.data?.pages.flatMap((page) => page.items) ?? [];
+  const all = results.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = hideInstalled ? all.filter((item) => !installed(item.fullName)) : all;
   const listingEmpty = status.data?.packages === 0;
   const historyPending = results.data?.pages[0]?.historyPending ?? false;
   const growthLabel = sort === "trendingMonth" ? t("browse.perMonth") : t("browse.perWeek");
 
+  const rows = useVirtualizer({ count: items.length, getScrollElement: () => listRef.current, estimateSize: () => ROW_HEIGHT, overscan: 8 });
+  const virtualRows = rows.getVirtualItems();
+  const lastIndex = virtualRows.at(-1)?.index ?? 0;
+  useEffect(() => {
+    if (lastIndex >= items.length - 10 && results.hasNextPage && !results.isFetchingNextPage) results.fetchNextPage();
+  }, [lastIndex, items.length, results.hasNextPage, results.isFetchingNextPage]);
+
+  const toggle = (name: string) => setSelected((current) => (current === name ? null : name));
+
   return (
-    <div className="flex h-full animate-enter">
-      <section className="flex w-[46%] min-w-[400px] flex-col border-r border-line">
-        <div className="space-y-3 border-b border-line bg-panel/50 p-4">
-          <div className="relative">
-            <Icon icon={Search} size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-signal" />
-            <input
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder={t("browse.search")}
-              className="w-full border border-line-bright py-2 pl-9 pr-3 text-ink outline-none transition-all placeholder:text-ink-faint focus:border-signal focus:shadow-[0_0_14px_color-mix(in_srgb,var(--signal)_22%,transparent)]"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {SORTS.map((option) => (
-              <Button key={option} size="sm" variant={sort === option ? "outline" : "ghost"} onClick={() => setSort(option)}>
-                {t(`browse.sort.${option}`)}
-              </Button>
-            ))}
+    <div className="flex h-full">
+      <section className="flex min-w-0 flex-1 flex-col">
+        <div className="space-y-2 border-b border-line px-4 pb-2.5 pt-3">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Icon icon={Search} size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+              <input
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                placeholder={t("browse.search")}
+                className="h-8 w-full border border-line-bright pl-8 pr-3 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-signal"
+              />
+            </div>
             <select
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="border border-line-bright bg-void px-2 py-1 text-[11px] uppercase tracking-widest text-ink-dim outline-none transition-colors hover:border-ink-dim focus:border-signal"
+              className="h-8 max-w-48 border border-line-bright px-2 text-xs text-ink-dim outline-none hover:border-ink-faint focus:border-signal"
             >
               <option value="">{t("browse.allCategories")}</option>
               {categories.data?.map((name) => (
@@ -146,23 +179,35 @@ export function BrowseScreen() {
                 </option>
               ))}
             </select>
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-dim hover:text-ink">
-              <input
-                type="checkbox"
-                checked={includeDeprecated}
-                onChange={(event) => setIncludeDeprecated(event.target.checked)}
-                className="accent-signal"
-              />
+            <IconButton
+              icon={RefreshCw}
+              label={t("browse.refresh")}
+              onClick={refresh.start}
+              disabled={refresh.running}
+              className={refresh.running ? "[&_svg]:animate-spin" : ""}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <div className="flex">
+              {SORTS.map((option) => (
+                <button
+                  key={option}
+                  onClick={() => setSort(option)}
+                  className={`border-b-2 px-2 py-1 transition-colors ${sort === option ? "border-signal text-ink" : "border-transparent text-ink-dim hover:text-ink"}`}
+                >
+                  {t(`browse.sort.${option}`)}
+                </button>
+              ))}
+            </div>
+            <label className="flex cursor-pointer items-center gap-1.5 text-ink-dim hover:text-ink">
+              <input type="checkbox" checked={includeDeprecated} onChange={(event) => setIncludeDeprecated(event.target.checked)} className="accent-signal" />
               {t("browse.showDeprecated")}
             </label>
-          </div>
-          {historyPending && (
-            <p className="text-[11px] text-ink-faint" title={t("browse.historyPendingHint")}>
-              {t("browse.historyPending", { days: sort === "trendingMonth" ? 30 : 7 })}
-            </p>
-          )}
-          <div className="flex items-center justify-between gap-3 text-xs text-ink-dim">
-            <span>
+            <label className="flex cursor-pointer items-center gap-1.5 text-ink-dim hover:text-ink">
+              <input type="checkbox" checked={hideInstalled} onChange={(event) => setHideInstalled(event.target.checked)} className="accent-signal" />
+              {t("browse.hideInstalled")}
+            </label>
+            <span className="ml-auto text-ink-faint">
               {t("browse.status", {
                 count: status.data?.packages ?? 0,
                 when: status.data?.updatedAt ? formatDateTime(status.data.updatedAt) : t("browse.never"),
@@ -174,69 +219,87 @@ export function BrowseScreen() {
                 </span>
               )}
             </span>
-            <Button size="sm" onClick={refresh.start} disabled={refresh.running}>
-              <Icon icon={RefreshCw} size={13} className={refresh.running ? "animate-spin" : ""} />
-              {t("browse.refresh")}
-            </Button>
           </div>
+          {historyPending && (
+            <p className="text-[11px] text-ink-faint" title={t("browse.historyPendingHint")}>
+              {t("browse.historyPending", { days: sort === "trendingMonth" ? 30 : 7 })}
+            </p>
+          )}
         </div>
-        <div ref={listRef} className="flex-1 space-y-1.5 overflow-y-auto p-3">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
           {(status.isPending || (results.isPending && !listingEmpty)) && <RowSkeletons count={8} />}
           {listingEmpty && (
-            <EmptyState
-              icon={CloudDownload}
-              title={t("browse.emptyListing")}
-              hint={refresh.running ? t("browse.loadingHint") : undefined}
-              action={
-                !refresh.running && (
-                  <Button variant="primary" onClick={refresh.start}>
-                    {t("browse.refresh")}
-                  </Button>
-                )
-              }
-            />
+            <Notice icon={CloudDownload} text={refresh.running ? t("browse.loadingHint") : t("browse.emptyListing")}>
+              {!refresh.running && (
+                <Button size="sm" variant="primary" onClick={refresh.start}>
+                  {t("browse.refresh")}
+                </Button>
+              )}
+            </Notice>
           )}
-          {!listingEmpty && results.isSuccess && items.length === 0 && (
-            <EmptyState icon={SearchX} title={t("browse.noResults")} hint={t("browse.noResultsHint")} />
-          )}
-          {items.map((item) => (
-            <PackageRow
-              key={item.fullName}
-              item={item}
-              growthLabel={growthLabel}
-              active={item.fullName === selected}
-              onSelect={setSelected}
-              onContextMenu={contextMenuHandler(() => packageMenu(item))}
-            />
-          ))}
-          {results.hasNextPage && (
-            <div className="p-3 text-center">
-              <Button onClick={() => results.fetchNextPage()} disabled={results.isFetchingNextPage}>
-                {t("browse.more")}
-              </Button>
-            </div>
-          )}
+          {!listingEmpty && results.isSuccess && items.length === 0 && <Notice icon={SearchX} text={t("browse.noResults")} />}
+          <div className="relative" style={{ height: rows.getTotalSize() }}>
+            {virtualRows.map((row) => {
+              const item = items[row.index];
+              return (
+                <div key={item.fullName} className="absolute inset-x-0" style={{ top: row.start, height: ROW_HEIGHT }}>
+                  <PackageRow
+                    item={item}
+                    state={installed(item.fullName, item.latest)}
+                    growthLabel={growthLabel}
+                    active={item.fullName === selected}
+                    onSelect={toggle}
+                    onContextMenu={contextMenuHandler(() => packageMenu(item))}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
-      <section className="flex-1 overflow-y-auto">
-        {selected ? (
-          <PackagePanel key={selected} fullName={selected} />
-        ) : (
-          <EmptyState icon={MousePointerClick} title={t("browse.pickPackage")} hint={t("browse.pickPackageHint")} />
+      <AnimatePresence initial={false}>
+        {selected && (
+          <motion.section
+            key="panel"
+            initial={{ width: 0 }}
+            animate={{ width: PANEL_WIDTH }}
+            exit={{ width: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="shrink-0 overflow-hidden border-l border-line"
+          >
+            <div className="h-full overflow-y-auto" style={{ width: PANEL_WIDTH }}>
+              <PackagePanel key={selected} fullName={selected} onClose={() => setSelected(null)} />
+            </div>
+          </motion.section>
         )}
-      </section>
+      </AnimatePresence>
     </div>
+  );
+}
+
+export function InstallMark({ state }: { state: InstallState }) {
+  const { t } = useTranslation();
+  if (!state) return null;
+  if (state.update) return <Tag tone="signal">{t("browse.updateMark", { from: state.version, to: state.update })}</Tag>;
+  if (!state.enabled) return <Tag tone="dim">{t("browse.disabledMark", { version: state.version })}</Tag>;
+  return (
+    <Tag tone="phosphor">
+      <Icon icon={Check} size={10} />
+      {t("browse.installedMark", { version: state.version })}
+    </Tag>
   );
 }
 
 function PackageRow({
   item,
+  state,
   growthLabel,
   active,
   onSelect,
   onContextMenu,
 }: {
   item: PackageSummary;
+  state: InstallState;
   growthLabel: string;
   active: boolean;
   onSelect: (name: string) => void;
@@ -246,26 +309,26 @@ function PackageRow({
     <button
       onClick={() => onSelect(item.fullName)}
       onContextMenu={onContextMenu}
-      className={`press flex w-full gap-3 rounded-[var(--radius-md)] border px-3 py-2.5 text-left ${
-        active
-          ? "border-signal/70 bg-signal/12 shadow-[inset_0_0_20px_color-mix(in_srgb,var(--signal)_10%,transparent)]"
-          : "border-transparent hover:border-line-bright hover:bg-panel-hover"
+      className={`flex h-full w-full items-center gap-3 rounded-[var(--radius-item)] px-2.5 text-left transition-colors duration-100 ${
+        active ? "bg-signal/12" : "hover:bg-panel-hover"
       }`}
     >
-      <ModIcon src={item.icon} size={48} />
+      <ModIcon src={item.icon} size={44} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className={`truncate font-bold ${active ? "text-signal glow" : "text-ink"}`}>{item.name}</span>
+        <div className="flex items-center gap-2">
+          <span className={`truncate text-[13.5px] font-semibold ${active ? "text-signal" : "text-ink"}`}>{item.name}</span>
           <span className="truncate text-xs text-ink-faint">{item.owner}</span>
+          <InstallMark state={state} />
+          {item.isDeprecated && <Tag tone="alarm">deprecated</Tag>}
         </div>
         <div className="truncate text-xs text-ink-dim">{item.description}</div>
-        <div className="mt-1 flex gap-3 text-[11px] text-phosphor-dim">
+        <div className="mt-0.5 flex gap-3 text-[11px] text-ink-faint">
           <span className="inline-flex items-center gap-1">
             <Icon icon={Download} size={11} />
             {formatCount(item.downloads)}
           </span>
           {item.growth !== null && item.growth > 0 && (
-            <span className="text-signal">
+            <span className="text-phosphor-dim">
               +{formatCount(item.growth)} {growthLabel}
             </span>
           )}
@@ -274,14 +337,14 @@ function PackageRow({
             {item.rating}
           </span>
           <span>{formatDate(item.dateUpdated)}</span>
-          {item.isDeprecated && <Tag tone="alarm">deprecated</Tag>}
         </div>
       </div>
     </button>
   );
 }
 
-function PackagePanel({ fullName }: { fullName: string }) {
+function PackagePanel({ fullName, onClose }: { fullName: string; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const { t } = useTranslation();
   const profileId = useUi((state) => state.profileId);
   const showToast = useUi((state) => state.showToast);
@@ -319,34 +382,51 @@ function PackagePanel({ fullName }: { fullName: string }) {
       </div>
     );
   }
-  const installed = installedMods.data?.find((mod) => mod.id === fullName);
+  const installed = installedMods.data?.find((mod) => mod.id.toLowerCase() === fullName.toLowerCase());
+  const latest = details.data?.versions[0]?.version;
   const install = () => {
     if (!profileId) {
       showToast(t("browse.selectProfileFirst"));
       return;
     }
-    const isLatest = chosen.version === details.data?.versions[0]?.version;
+    const isLatest = chosen.version === latest;
     requestInstall(profileId, [{ id: fullName, version: isLatest && !installed ? undefined : chosen.version }]);
   };
+  const action = !installed
+    ? { label: t("browse.installVersion", { version: chosen.version }), icon: Download, run: install, disabled: false }
+    : !installed.enabled
+      ? { label: t("browse.enable"), icon: Power, run: () => profileId && modActions.toggle(profileId, installed, queryClient), disabled: false }
+      : installed.version !== chosen.version
+        ? { label: t("browse.updateTo", { version: chosen.version }), icon: ArrowUpCircle, run: install, disabled: false }
+        : { label: t("browse.installed", { version: installed.version }), icon: Check, run: () => {}, disabled: true };
+  const mark: InstallState = installed
+    ? { version: installed.version, enabled: installed.enabled, update: latest && latest !== installed.version ? latest : null }
+    : null;
 
   return (
-    <div className="animate-enter p-6">
-      <div className="flex gap-5">
-        <ModIcon src={summary.icon} size={96} />
+    <div className="p-5">
+      <div className="flex gap-4">
+        <ModIcon src={summary.icon} size={72} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold text-signal glow">{summary.name}</h1>
-          <div className="mt-0.5 text-xs text-ink-dim">
-            {summary.owner} · {summary.categories.join(", ")}
+          <div className="flex items-start gap-2">
+            <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-ink">{summary.name}</h1>
+            <IconButton icon={X} label={t("common.close")} onClick={onClose} />
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-dim">
+            <span>
+              {summary.owner} · {summary.categories.join(", ")}
+            </span>
+            <InstallMark state={mark} />
           </div>
           <p className="mt-2 text-sm leading-relaxed text-ink">{summary.description}</p>
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <select
           value={chosen.version}
           onChange={(event) => setVersion(event.target.value)}
-          className="border border-line-bright bg-void px-2 py-1.5 text-sm text-ink outline-none focus:border-signal"
+          className="h-8 border border-line-bright px-2 text-sm text-ink outline-none focus:border-signal"
         >
           {details.data?.versions.map((v) => (
             <option key={v.version} value={v.version}>
@@ -354,15 +434,8 @@ function PackagePanel({ fullName }: { fullName: string }) {
             </option>
           ))}
         </select>
-        <Button
-          variant="primary"
-          icon={installed?.version === chosen.version ? Check : Download}
-          onClick={install}
-          disabled={installed?.version === chosen.version}
-        >
-          {installed?.version === chosen.version
-            ? t("browse.installed", { version: installed.version })
-            : t("browse.installVersion", { version: chosen.version })}
+        <Button variant="primary" icon={action.icon} onClick={action.run} disabled={action.disabled}>
+          {action.label}
         </Button>
         <Button icon={ExternalLink} onClick={() => openUrl(summary.packageUrl)}>
           {t("browse.openOnSite")}

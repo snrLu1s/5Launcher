@@ -15,14 +15,14 @@ export function useVibrancy() {
 
 export const setWindowMica = (enabled: boolean) => invoke<void>("set_window_mica", { enabled });
 
-export const THEMES: Theme[] = ["console", "white", "black"];
+export const THEMES: Theme[] = ["console", "white", "black", "minimal"];
 
 /** Applied before the first render too, so a saved theme never flashes the default one. */
 export function applyTheme(theme: Theme, reduceTransparency: boolean, vibrancy: boolean) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.toggleAttribute("data-reduce-transparency", reduceTransparency);
-  root.dataset.vibrancy = vibrancy && !reduceTransparency ? "on" : "off";
+  root.dataset.vibrancy = vibrancy && !reduceTransparency && theme !== "minimal" ? "on" : "off";
 }
 
 /** Keeps the page and the native window (Mica tint, title bar) on the same theme. */
@@ -35,7 +35,7 @@ export function useThemeSync() {
   useEffect(() => {
     applyTheme(theme, reduce, vibrancy);
     document.documentElement.toggleAttribute("data-full-motion", fullMotion);
-    invoke("set_window_look", { light: theme === "white", material: !reduce }).catch(() => {});
+    invoke("set_window_look", { light: theme === "white", material: !reduce && theme !== "minimal" }).catch(() => {});
   }, [theme, reduce, vibrancy, fullMotion]);
 }
 

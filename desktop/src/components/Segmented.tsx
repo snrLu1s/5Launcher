@@ -59,15 +59,15 @@ function SegmentButton<T extends string>({
       onClick={onSelect}
       {...droplet.handlers}
       style={droplet.style}
-      className={`relative isolate inline-flex touch-none items-center gap-2 rounded-full px-4 font-semibold uppercase tracking-[0.14em] transition-colors duration-200 ${height} ${
-        active ? "text-signal glow" : "text-ink-dim hover:text-ink"
+      className={`relative isolate inline-flex touch-none items-center gap-2 rounded-[var(--radius-btn)] px-3 font-semibold uppercase tracking-[0.1em] transition-colors duration-150 ${height} ${
+        active ? "text-signal" : "text-ink-dim hover:text-ink"
       }`}
     >
       {active && (
         <motion.span
           layoutId={`segment-${group}`}
           transition={SPRING_FLOW}
-          className="liquid-pill absolute inset-0 -z-10 rounded-full"
+          className="liquid-pill absolute inset-0 -z-10 rounded-[var(--radius-btn)]"
         />
       )}
       {item.icon && <Icon icon={item.icon} size={size === "sm" ? 14 : 16} />}

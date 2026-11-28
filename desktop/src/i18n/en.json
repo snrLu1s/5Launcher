@@ -104,7 +104,13 @@
     "perMonth": "this month",
     "historyPending": "Download history is still being collected — showing mods updated in the last {{days}} days, by total downloads.",
     "historyPendingHint": "The launcher remembers the counters on every mod list refresh; after a week (month) this sort becomes exact.",
-    "loadedChunks": "loaded {{done}} of {{total}}"
+    "loadedChunks": "loaded {{done}} of {{total}}",
+    "hideInstalled": "Hide installed",
+    "installedMark": "Installed {{version}}",
+    "updateMark": "Update {{from}} → {{to}}",
+    "disabledMark": "Disabled · {{version}}",
+    "enable": "Enable",
+    "updateTo": "Update to {{version}}"
   },
   "plan": {
     "title": "What will change",
@@ -247,7 +253,8 @@
     "themes": {
       "console": "Console",
       "white": "White",
-      "black": "Black"
+      "black": "Black",
+      "minimal": "Minimal"
     },
     "reduceTransparency": "Reduce transparency",
     "reduceTransparencyHint": "Panels become solid, without blur. Faster on low-end PCs and easier to read.",
@@ -272,7 +279,7 @@
     "cancelled": "Cancelled.",
     "network": "Can't reach Thunderstore. Check your connection.",
     "io": "Disk error: {{message}}",
-    "unknown": "Something went wrong: {{message}}",
+    "unknown": "{{message}}",
     "sync_not_signed_in": "Sign in on the Group tab first.",
     "sync_unauthorized": "This device is no longer linked. Sign in again.",
     "sync_forbidden": "You lack permission for that.",
@@ -529,5 +536,21 @@
     "fromBackup": "The launcher restored your data from the daily backup.",
     "counts": "Profiles: {{profiles}}. Profile mods live in their folders and are fine.",
     "kept": "The damaged file was kept as {{file}}"
+  },
+  "menu": {
+    "more": "Show more",
+    "copyList": "Copy mod list",
+    "plainText": "Plain text",
+    "forDiscord": "For Discord",
+    "enableAll": "Enable all mods",
+    "disableAll": "Disable all mods",
+    "removeDisabled": "Remove disabled mods",
+    "removeDisabledTitle": "Remove {{count}} disabled mods?",
+    "removeDisabledHint": "A snapshot is taken first, so you can roll back from the Snapshots tab.",
+    "removedDisabled": "Removed {{count}} mods",
+    "noDisabled": "No disabled mods in this profile",
+    "listCopied": "Copied a list of {{count}} mods",
+    "andMore": "…and {{count}} more",
+    "membersOnly": "Only the owner and admins can change the build of {{name}}"
   }
 }

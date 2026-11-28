@@ -1,8 +1,9 @@
-import { Check, ChevronRight, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Ellipsis, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { create } from "zustand";
 import { motion } from "motion/react";
+import i18n from "../i18n";
 import { SPRING_PANEL } from "../lib/motion";
 import { useRefraction } from "../lib/refraction";
 import { Icon } from "./ui";
@@ -17,6 +18,12 @@ export type MenuItem =
       checked?: boolean;
       danger?: boolean;
       disabled?: boolean;
+      /** Why it is disabled, or a keyboard shortcut; shown as a tooltip. */
+      title?: string;
+      /** Small text on the right, e.g. a shortcut. */
+      hint?: string;
+      /** Keeps the menu open and swaps in these items instead (the "Show more" entry). */
+      expand?: MenuItem[];
       onSelect?: () => void;
       children?: MenuItem[];
     };
@@ -25,22 +32,32 @@ type ActionItem = Exclude<MenuItem, { separator: true }>;
 
 interface MenuState {
   menu: { x: number; y: number; items: MenuItem[] } | null;
-  open: (x: number, y: number, items: MenuItem[]) => void;
+  open: (x: number, y: number, items: MenuItem[], more?: MenuItem[]) => void;
   close: () => void;
 }
 
 export const useContextMenu = create<MenuState>((set) => ({
   menu: null,
-  open: (x, y, items) => set({ menu: { x, y, items } }),
+  open: (x, y, items, more) => set({ menu: { x, y, items: more ? withMore(items, more) : items } }),
   close: () => set({ menu: null }),
 }));
 
-/** Builds the items lazily so menus always reflect the latest data. */
-export function contextMenuHandler(build: () => MenuItem[]) {
+/** A short menu ending in "Show more", like the Windows 11 context menu. */
+function withMore(items: MenuItem[], more: MenuItem[]): MenuItem[] {
+  return [...items, { separator: true }, { label: i18n.t("menu.more"), icon: Ellipsis, hint: "Shift+F10", expand: more }];
+}
+
+/**
+ * Builds the items lazily so menus always reflect the latest data. With `buildMore` the menu opens
+ * short and expands on request; Shift+right-click opens the full list straight away.
+ */
+export function contextMenuHandler(build: () => MenuItem[], buildMore?: () => MenuItem[]) {
   return (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    useContextMenu.getState().open(event.clientX, event.clientY, build());
+    const { open } = useContextMenu.getState();
+    if (buildMore && event.shiftKey) open(event.clientX, event.clientY, buildMore());
+    else open(event.clientX, event.clientY, build(), buildMore?.());
   };
 }
 
@@ -81,7 +98,7 @@ export function ContextMenuHost() {
 }
 
 function MenuList({
-  items,
+  items: initialItems,
   x,
   y,
   onDone,
@@ -96,6 +113,9 @@ function MenuList({
   autoFocus: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [items, setItems] = useState(initialItems);
+  const [height, setHeight] = useState<number | undefined>(undefined);
   const glass = useRefraction<HTMLDivElement>({ blur: 16, strength: 48, band: 26, ref });
   const [position, setPosition] = useState({ left: x, top: y });
   const firstEnabled = items.findIndex((item) => isAction(item) && !item.disabled);
@@ -119,7 +139,16 @@ function MenuList({
       top: y + height + margin > window.innerHeight ? Math.max(margin, window.innerHeight - height - margin) : y,
     });
     if (autoFocus) element.focus();
-  }, [x, y, autoFocus]);
+  }, [x, y, autoFocus, items]);
+
+  const expand = (more: MenuItem[]) => {
+    // Grow from the current height to the new one instead of jumping.
+    setHeight(ref.current?.offsetHeight);
+    setItems(more);
+    setActive(-1);
+    openWith(null, false);
+    requestAnimationFrame(() => setHeight((inner.current?.offsetHeight ?? 0) + 12));
+  };
 
   const move = (step: number) => {
     if (items.length === 0) return;
@@ -135,6 +164,10 @@ function MenuList({
   const activate = (index: number) => {
     const item = items[index];
     if (!isAction(item) || item.disabled) return;
+    if (item.expand) {
+      expand(item.expand);
+      return;
+    }
     if (item.children) {
       setActive(index);
       openWith(index, true);
@@ -146,6 +179,14 @@ function MenuList({
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (openSubmenu !== null) return;
+    if (event.key === "F10" && event.shiftKey) {
+      const more = items.find((item) => isAction(item) && item.expand);
+      if (more && isAction(more) && more.expand) {
+        event.preventDefault();
+        expand(more.expand);
+      }
+      return;
+    }
     const handlers: Record<string, () => void> = {
       ArrowDown: () => move(1),
       ArrowUp: () => move(-1),
@@ -167,7 +208,7 @@ function MenuList({
   };
 
   const submenuItem = openSubmenu !== null ? items[openSubmenu] : null;
-  const submenuAnchor = openSubmenu !== null ? ref.current?.children[openSubmenu]?.getBoundingClientRect() : undefined;
+  const submenuAnchor = openSubmenu !== null ? inner.current?.children[openSubmenu]?.getBoundingClientRect() : undefined;
 
   return (
     <>
@@ -181,15 +222,24 @@ function MenuList({
         tabIndex={-1}
         onKeyDown={onKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
-        className="glass-strong fixed min-w-56 p-1.5 outline-none"
-        style={{ left: position.left, top: position.top, transformOrigin: `${x - position.left}px ${y - position.top}px`, ...glass.style }}
+        className="glass-strong menu fixed min-w-56 overflow-hidden p-1.5 outline-none"
+        style={{
+          left: position.left,
+          top: position.top,
+          height,
+          transition: "height 160ms var(--ease-out)",
+          transformOrigin: `${x - position.left}px ${y - position.top}px`,
+          ...glass.style,
+        }}
       >
+        <div ref={inner}>
         {items.map((item, index) =>
           isAction(item) ? (
             <button
               key={index}
               role="menuitem"
-              disabled={item.disabled}
+              aria-disabled={item.disabled}
+              title={item.title}
               onMouseMove={() => {
                 if (active === index) return;
                 setActive(index);
@@ -197,8 +247,10 @@ function MenuList({
                 if (!item.children) ref.current?.focus();
               }}
               onClick={() => activate(index)}
-              className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] transition-colors duration-100 disabled:opacity-35 ${
-                active === index
+              className={`flex w-full items-center gap-2.5 rounded-[var(--radius-item)] px-2.5 py-1.5 text-left text-[13px] transition-colors duration-100 aria-disabled:opacity-40 ${
+                item.disabled
+                  ? "text-ink"
+                  : active === index
                   ? item.danger
                     ? "bg-alarm text-on-signal"
                     : "bg-signal/18 text-signal"
@@ -209,6 +261,7 @@ function MenuList({
             >
               <span className="flex w-4 justify-center opacity-85">{item.icon && <Icon icon={item.icon} size={15} />}</span>
               <span className="flex-1">{item.label}</span>
+              {item.hint && <span className="text-[11px] text-ink-faint">{item.hint}</span>}
               {item.checked && <Icon icon={Check} size={14} className="text-phosphor" />}
               {item.children && <Icon icon={ChevronRight} size={14} className="opacity-70" />}
             </button>
@@ -216,6 +269,7 @@ function MenuList({
             <div key={index} className="mx-2 my-1 border-t border-line" />
           ),
         )}
+        </div>
       </motion.div>
       {submenuItem && isAction(submenuItem) && submenuItem.children && submenuAnchor && (
         <MenuList

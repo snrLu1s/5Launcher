@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type Screen = "mods" | "browse" | "group" | "settings" | "logs";
-export type Theme = "console" | "white" | "black";
+export type Theme = "console" | "white" | "black" | "minimal";
 export type ProfileTab = "mods" | "configs" | "snapshots";
 
 interface UiState {

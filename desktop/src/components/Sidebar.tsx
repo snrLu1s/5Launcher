@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Copy, FileDown, FolderOpen, Import, Pencil, Play, Plus, Share2, Trash2 } from "lucide-react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, ClipboardList, Copy, Eraser, FileDown, FolderOpen, Import, Pencil, Play, Plus, Power, PowerOff, Share2, Trash2 } from "lucide-react";
+import { syncApi } from "../api/sync";
+import { useAccount } from "../lib/sync";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import type { Profile } from "../api/types";
-import { profileActions, refreshProfiles } from "../lib/actions";
+import { bulkActions, profileActions, refreshProfiles } from "../lib/actions";
 import { errorText, isCancelled } from "../lib/errors";
 import { runJob } from "../lib/jobs";
 import { useUi } from "../stores/ui";
@@ -19,22 +21,66 @@ export function useProfiles() {
   return useQuery({ queryKey: ["profiles"], queryFn: api.listProfiles });
 }
 
+/** Who may change a profile's build: a profile bound to a group is the owner's and admins' to edit. */
+export function useBuildLock() {
+  const { t } = useTranslation();
+  const groups = useAccount().data?.groups ?? [];
+  const details = useQueries({
+    queries: groups.map((group) => ({ queryKey: ["group", group.id], queryFn: () => syncApi.group(group.id), staleTime: 60_000 })),
+  });
+  return (profileId: string): string | undefined => {
+    const index = details.findIndex((query) => query.data?.profileId === profileId);
+    if (index < 0 || groups[index].role !== "member") return undefined;
+    return t("menu.membersOnly", { name: groups[index].name });
+  };
+}
+
 export function useProfileMenu() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const setRenamingProfileId = useUi((state) => state.setRenamingProfileId);
+  const buildLock = useBuildLock();
 
-  return (profile: Profile): MenuItem[] => [
+  const short = (profile: Profile): MenuItem[] => [
     { label: t("play.play"), icon: Play, onSelect: () => profileActions.launch(profile.id) },
     { separator: true },
     { label: t("profiles.rename"), icon: Pencil, onSelect: () => setRenamingProfileId(profile.id) },
-    { label: t("profiles.clone"), icon: Copy, onSelect: () => profileActions.clone(profile, queryClient) },
     { label: t("mods.openFolder"), icon: FolderOpen, onSelect: () => profileActions.openFolder(profile) },
     { label: t("profiles.exportCode"), icon: Share2, onSelect: () => profileActions.exportCode(profile) },
-    { label: t("profiles.exportFile"), icon: FileDown, onSelect: () => profileActions.exportFile(profile) },
     { separator: true },
     { label: t("profiles.delete"), icon: Trash2, danger: true, onSelect: () => profileActions.remove(profile, queryClient) },
   ];
+
+  const full = (profile: Profile): MenuItem[] => {
+    const locked = buildLock(profile.id);
+    const editing = { disabled: !!locked, title: locked };
+    return [
+      { label: t("play.play"), icon: Play, onSelect: () => profileActions.launch(profile.id) },
+      { separator: true },
+      { label: t("profiles.rename"), icon: Pencil, onSelect: () => setRenamingProfileId(profile.id) },
+      { label: t("profiles.clone"), icon: Copy, onSelect: () => profileActions.clone(profile, queryClient) },
+      { label: t("mods.openFolder"), icon: FolderOpen, onSelect: () => profileActions.openFolder(profile) },
+      { label: t("profiles.exportCode"), icon: Share2, onSelect: () => profileActions.exportCode(profile) },
+      { label: t("profiles.exportFile"), icon: FileDown, onSelect: () => profileActions.exportFile(profile) },
+      {
+        label: t("menu.copyList"),
+        icon: ClipboardList,
+        children: [
+          { label: t("menu.plainText"), onSelect: () => bulkActions.copyList(profile, "plain") },
+          { label: t("menu.forDiscord"), onSelect: () => bulkActions.copyList(profile, "discord") },
+        ],
+      },
+      { separator: true },
+      { label: t("menu.enableAll"), icon: Power, ...editing, onSelect: () => bulkActions.setAll(profile, true, queryClient) },
+      { label: t("menu.disableAll"), icon: PowerOff, ...editing, onSelect: () => bulkActions.setAll(profile, false, queryClient) },
+      { label: t("menu.removeDisabled"), icon: Eraser, ...editing, onSelect: () => bulkActions.removeDisabled(profile, queryClient) },
+      { separator: true },
+      { label: t("profiles.delete"), icon: Trash2, danger: true, onSelect: () => profileActions.remove(profile, queryClient) },
+    ];
+  };
+
+  /** Right-click handler: the short menu with "Show more", or the full one with Shift. */
+  return (profile: Profile) => contextMenuHandler(() => short(profile), () => full(profile));
 }
 
 export function Sidebar() {
@@ -69,12 +115,12 @@ export function Sidebar() {
   });
 
   return (
-    <aside ref={glass.ref} style={glass.style} className="glass flex w-64 shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)]">
+    <aside ref={glass.ref} style={glass.style} className="glass app-side flex w-60 shrink-0 flex-col overflow-hidden rounded-[var(--radius-pane)]">
       {glass.filter}
       <div data-tauri-drag-region className="flex items-center gap-3 px-4 pb-3 pt-4">
-        <img src="/logo.png" alt="" draggable={false} className="pointer-events-none h-11 w-11 rounded-xl drop-shadow-[var(--accent-glow)]" />
+        <img src="/logo.png" alt="" draggable={false} className="pointer-events-none h-9 w-9 rounded-[var(--radius-btn)]" />
         <div className="pointer-events-none">
-          <div className="font-display text-lg font-bold tracking-[0.12em] text-signal glow">5Launcher</div>
+          <div className="font-display text-base font-bold tracking-[0.06em] text-ink">5Launcher</div>
           <div className="text-[10px] uppercase tracking-[0.3em] text-ink-dim">Lethal Company</div>
         </div>
       </div>
@@ -92,7 +138,7 @@ export function Sidebar() {
               profile={profile}
               active={profile.id === profileId}
               onSelect={() => select(profile)}
-              onContextMenu={contextMenuHandler(() => profileMenu(profile))}
+              onContextMenu={profileMenu(profile)}
             />
           ),
         )}
@@ -142,14 +188,14 @@ function ProfileItem({
       onContextMenu={onContextMenu}
       {...droplet.handlers}
       style={droplet.style}
-      className={`group relative isolate block w-full touch-none rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-200 ${
+      className={`group relative isolate block w-full touch-none rounded-[var(--radius-item)] px-2.5 py-1.5 text-left transition-colors duration-150 ${
         active ? "text-signal" : "text-ink hover:bg-panel-hover"
       }`}
     >
       {active && (
-        <motion.span layoutId="profile-active" transition={SPRING_FLOW} className="liquid-pill absolute inset-0 -z-10 rounded-[var(--radius-md)]" />
+        <motion.span layoutId="profile-active" transition={SPRING_FLOW} className="liquid-pill absolute inset-0 -z-10 rounded-[var(--radius-item)]" />
       )}
-      <div className={`flex items-center gap-1 truncate font-semibold ${active ? "glow" : ""}`}>
+      <div className="flex items-center gap-1 truncate text-[13.5px] font-semibold">
         <Icon
           icon={ChevronRight}
           size={14}
@@ -194,7 +240,7 @@ function RenameField({ profile }: { profile: Profile }) {
         if (event.key === "Enter") save();
         if (event.key === "Escape") setRenamingProfileId(null);
       }}
-      className="w-full border border-signal px-3 py-2 font-semibold text-signal outline-none glow-box"
+      className="w-full border border-signal px-2.5 py-1.5 font-semibold text-ink outline-none"
     />
   );
 }
