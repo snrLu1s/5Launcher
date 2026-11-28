@@ -28,6 +28,10 @@ export type MenuItem =
       children?: MenuItem[];
     };
 
+const MARGIN = 6;
+/** p-1.5 on both sides plus the 1px border. */
+const MENU_CHROME = 14;
+
 type ActionItem = Exclude<MenuItem, { separator: true }>;
 
 interface MenuState {
@@ -132,14 +136,17 @@ function MenuList({
     if (!element) return;
     // offsetWidth ignores the opening scale animation; the bounding box would be a third of the size.
     const width = element.offsetWidth;
-    const height = element.offsetHeight;
-    const margin = 6;
+    // Measured from the list itself: after "Show more" the menu still has its old height for a frame.
+    const height = fittedHeight();
     setPosition({
-      left: x + width + margin > window.innerWidth ? Math.max(margin, x - width) : x,
-      top: y + height + margin > window.innerHeight ? Math.max(margin, window.innerHeight - height - margin) : y,
+      left: x + width + MARGIN > window.innerWidth ? Math.max(MARGIN, x - width) : x,
+      top: y + height + MARGIN > window.innerHeight ? Math.max(MARGIN, window.innerHeight - height - MARGIN) : y,
     });
     if (autoFocus) element.focus();
   }, [x, y, autoFocus, items]);
+
+  /** The list plus padding and border, capped at the window; a taller list scrolls inside the menu. */
+  const fittedHeight = () => Math.min((inner.current?.offsetHeight ?? 0) + MENU_CHROME, window.innerHeight - MARGIN * 2);
 
   const expand = (more: MenuItem[]) => {
     // Grow from the current height to the new one instead of jumping.
@@ -147,7 +154,7 @@ function MenuList({
     setItems(more);
     setActive(-1);
     openWith(null, false);
-    requestAnimationFrame(() => setHeight((inner.current?.offsetHeight ?? 0) + 12));
+    requestAnimationFrame(() => setHeight(fittedHeight()));
   };
 
   const move = (step: number) => {
@@ -222,12 +229,13 @@ function MenuList({
         tabIndex={-1}
         onKeyDown={onKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
-        className="glass-strong menu fixed min-w-56 overflow-hidden p-1.5 outline-none"
+        className="glass-strong menu fixed min-w-56 overflow-y-auto overflow-x-hidden p-1.5 outline-none"
         style={{
           left: position.left,
           top: position.top,
           height,
-          transition: "height 160ms var(--ease-out)",
+          maxHeight: `calc(100vh - ${MARGIN * 2}px)`,
+          transition: "height 160ms var(--ease-out), top 160ms var(--ease-out)",
           transformOrigin: `${x - position.left}px ${y - position.top}px`,
           ...glass.style,
         }}

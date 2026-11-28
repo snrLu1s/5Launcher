@@ -21,6 +21,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import { UpdatesDialog } from "./components/UpdatesDialog";
 import { useDiscordPresence, useGameWatch } from "./lib/game";
+import { useJobs } from "./lib/jobs";
 import { useBackgroundListingRefresh } from "./lib/listing";
 import { useSyncBackground } from "./lib/sync";
 import { HomeScreen } from "./screens/HomeScreen";
@@ -76,13 +77,15 @@ function App() {
   useUpdateCheck();
   useIdlePause();
   const Current = SCREENS[screen];
+  // The job bar floats over the bottom of the screen; leave room so nothing ends up under it.
+  const jobsRunning = useJobs((state) => state.jobs.length > 0);
 
   return (
     <div className={`app-shell flex h-full gap-2 p-2 ${scanlines && theme === "console" ? "crt" : ""}`}>
       <Sidebar />
       <main className="relative min-w-0 flex-1">
         {/* Content scrolls under the floating glass bars, which is what makes them look like glass. */}
-        <div key={screen} className="absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-pane)] pb-4 pt-[52px]">
+        <div key={screen} className={`absolute inset-0 animate-enter overflow-y-auto rounded-[var(--radius-pane)] pt-[52px] ${jobsRunning ? "pb-16" : "pb-4"}`}>
           <Suspense fallback={null}>
             <Current />
           </Suspense>

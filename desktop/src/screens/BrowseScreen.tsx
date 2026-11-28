@@ -76,6 +76,26 @@ function usePackageMenu() {
 
 const ROW_HEIGHT = 68;
 const PANEL_WIDTH = 440;
+const PANEL_MIN = 320;
+/** Narrower than this and the search row and sort tabs no longer fit. */
+const LIST_MIN = 420;
+
+/**
+ * How wide the details panel is: it shares the row with the list while both fit, and in a narrow
+ * window it lies over the list instead of squeezing it.
+ */
+function usePanelWidth(ref: React.RefObject<HTMLDivElement | null>) {
+  const [width, setWidth] = useState(1200);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  const side = Math.min(PANEL_WIDTH, width - LIST_MIN);
+  return side >= PANEL_MIN ? { width: side, overlay: false } : { width: Math.min(PANEL_WIDTH, width - 24), overlay: true };
+}
 
 /** What the current profile has of a package, for the marks in the list and the panel. */
 export type InstallState = { version: string; enabled: boolean; update: string | null } | null;
@@ -156,9 +176,11 @@ export function BrowseScreen() {
   }, [lastIndex, items.length, results.hasNextPage, results.isFetchingNextPage]);
 
   const toggle = (name: string) => setSelected((current) => (current === name ? null : name));
+  const rootRef = useRef<HTMLDivElement>(null);
+  const panel = usePanelWidth(rootRef);
 
   return (
-    <div className="flex h-full">
+    <div ref={rootRef} className="relative flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="space-y-2 border-b border-line px-4 pb-2.5 pt-3">
           <div className="flex items-center gap-2">
@@ -197,7 +219,7 @@ export function BrowseScreen() {
                 <button
                   key={option}
                   onClick={() => setSort(option)}
-                  className={`border-b-2 px-2 py-1 transition-colors ${sort === option ? "border-signal text-ink" : "border-transparent text-ink-dim hover:text-ink"}`}
+                  className={`whitespace-nowrap border-b-2 px-2 py-1 transition-colors ${sort === option ? "border-signal text-ink" : "border-transparent text-ink-dim hover:text-ink"}`}
                 >
                   {t(`browse.sort.${option}`)}
                 </button>
@@ -266,12 +288,14 @@ export function BrowseScreen() {
           <motion.section
             key="panel"
             initial={{ width: 0 }}
-            animate={{ width: PANEL_WIDTH }}
+            animate={{ width: panel.width }}
             exit={{ width: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="shrink-0 overflow-hidden border-l border-line"
+            className={`shrink-0 overflow-hidden border-l border-line ${
+              panel.overlay ? "glass-strong absolute inset-y-0 right-0 z-10 shadow-[var(--shadow)]" : ""
+            }`}
           >
-            <div className="h-full overflow-y-auto" style={{ width: PANEL_WIDTH }}>
+            <div className="h-full overflow-y-auto" style={{ width: panel.width }}>
               <PackagePanel key={selected} fullName={selected} onClose={() => setSelected(null)} />
             </div>
           </motion.section>
