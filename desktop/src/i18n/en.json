@@ -290,7 +290,9 @@
     "sync_too_large": "The build or configs are too large for the server.",
     "sync_invalid": "The server rejected the data: {{message}}",
     "sync_server": "The sync server is unavailable. Try again later.",
-    "cache_busy": "The cache is busy with an install or a cleanup. Wait for it to finish and try again."
+    "cache_busy": "The cache is busy with an install or a cleanup. Wait for it to finish and try again.",
+    "sync_unavailable": "Sync is unavailable for now. Everything else works as usual.",
+    "syncDownNote": "Sync is unavailable for now — groups will catch up when the server is back. Everything else works as usual."
   },
   "common": {
     "cancel": "Cancel",
@@ -666,6 +668,12 @@
     "nickname": "Nickname",
     "save": "Save",
     "linked": "Signs in with",
-    "noneLinked": "Nickname only so far — link Telegram or Discord:"
+    "noneLinked": "Nickname only so far — link Telegram or Discord:",
+    "deleteTitle": "Delete account?",
+    "deleteMessage": "The account “{{name}}” and all its data will be removed from the server: linked Telegram and Discord, group memberships, presence, play time. Groups where you are alone go away; others pass to a friend. Profiles and mods on this PC stay.",
+    "delete": "Delete account",
+    "deleted": "Account deleted",
+    "edit": "Edit",
+    "deleteHint": "Removes the account and all its data from the server. Profiles and mods on this PC are not touched."
   }
 }

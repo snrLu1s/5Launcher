@@ -23,3 +23,4 @@ Thumbs.db
 companion/bin/
 companion/obj/
 desktop/src-tauri/resources/companion/
+*.tsbuildinfo

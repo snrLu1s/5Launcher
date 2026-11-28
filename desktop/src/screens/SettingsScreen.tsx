@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Monitor,
   Rows3,
+  UserRound,
   Moon,
   Palette,
   Plug,
@@ -25,6 +26,9 @@ import { systemApi } from "../api/system";
 import { confirmAction } from "../components/Dialogs";
 import { checkForUpdate } from "../components/SystemDialogs";
 import { Button, Card, Icon, IconButton, SectionTitle, Toggle } from "../components/ui";
+import { useAccountDialog } from "../components/AccountDialog";
+import { syncApi } from "../api/sync";
+import { useAccount } from "../lib/sync";
 import { LANGUAGES, setLanguage } from "../i18n";
 import { errorText } from "../lib/errors";
 import { formatBytes } from "../lib/format";
@@ -54,6 +58,7 @@ export function SettingsScreen() {
 
   return (
     <div className="max-w-3xl animate-enter space-y-4 p-6">
+      <AccountCard />
       <Card className="p-5">
         <SectionTitle icon={Gamepad2}>{t("settings.game")}</SectionTitle>
         <div className="flex items-center gap-3">
@@ -247,6 +252,47 @@ function AppearanceCard() {
           </Button>
         ))}
       </div>
+    </Card>
+  );
+}
+
+/** Signing out keeps the account; deleting removes it and everything of it from the server. */
+function AccountCard() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const showToast = useUi((state) => state.showToast);
+  const account = useAccount().data;
+  if (!account) return null;
+
+  const remove = async () => {
+    const ok = await confirmAction({
+      title: t("account.deleteTitle"),
+      message: t("account.deleteMessage", { name: account.nickname }),
+      confirmLabel: t("account.delete"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await syncApi.deleteAccount();
+      queryClient.setQueryData(["account"], null);
+      queryClient.removeQueries({ queryKey: ["group"] });
+      showToast(t("account.deleted"));
+    } catch (error) {
+      showToast(errorText(error));
+    }
+  };
+
+  return (
+    <Card className="p-5">
+      <SectionTitle icon={UserRound}>{t("account.title")}</SectionTitle>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex-1 text-sm text-ink">{account.nickname}</span>
+        <Button onClick={() => useAccountDialog.getState().show(true)}>{t("account.edit")}</Button>
+        <Button variant="danger" icon={Trash2} onClick={remove}>
+          {t("account.delete")}
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-ink-dim">{t("account.deleteHint")}</p>
     </Card>
   );
 }

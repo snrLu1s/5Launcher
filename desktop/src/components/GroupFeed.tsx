@@ -40,7 +40,7 @@ export function GroupFeed({ groupId }: { groupId: string }) {
     queryFn: ({ pageParam }) => syncApi.events(groupId, pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.length ? last[last.length - 1].id : undefined),
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
   });
   const events = feed.data?.pages.flat() ?? [];
   const newest = events[0]?.id;

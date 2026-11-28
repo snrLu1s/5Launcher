@@ -25,6 +25,7 @@ import { describe } from "../components/GroupFeed";
 import { openImport } from "../components/ImportDialog";
 import { requestInstall } from "../components/InstallDialog";
 import { ProfileCover } from "../components/ProfileCover";
+import { SyncDownNote } from "../components/Toast";
 import { UserAvatar } from "../components/AccountDialog";
 import { useProfileMenu, useProfiles } from "../components/Sidebar";
 import { Button, Icon, ModIcon, Notice, Tag } from "../components/ui";
@@ -50,7 +51,7 @@ const isNew = (profile: Profile) => !profile.playtime.lastPlayed && Date.now() /
 /** Live presence per group, shared with the group screen through the same query key. */
 function usePresence(groups: GroupSummary[]) {
   const results = useQueries({
-    queries: groups.map((group) => ({ queryKey: ["presence", group.id], queryFn: () => syncApi.presence(group.id), refetchInterval: 30_000 })),
+    queries: groups.map((group) => ({ queryKey: ["presence", group.id], queryFn: () => syncApi.presence(group.id), staleTime: 60_000, refetchInterval: 5 * 60_000 })),
   });
   return (groupId: string | null): MemberState[] => results[groups.findIndex((group) => group.id === groupId)]?.data ?? [];
 }
@@ -70,6 +71,7 @@ export function HomeScreen() {
         <Library profiles={profiles} badges={badges} />
       </div>
       <aside className="home-side w-72 shrink-0 border-l border-line px-4 py-4 max-[1250px]:hidden">
+        <SyncDownNote />
         <Friends account={account} presence={presence} />
       </aside>
     </div>

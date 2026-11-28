@@ -15,6 +15,8 @@ interface UiState {
   fullMotion: boolean;
   discord: boolean;
   toast: string | null;
+  /** The sync server could not be reached lately; groups wait, the rest of the launcher works. */
+  syncDown: boolean;
   renamingProfileId: string | null;
   profileTab: ProfileTab;
   configPath: string | null;
@@ -50,6 +52,7 @@ export const useUi = create<UiState>()(
       fullMotion: false,
       discord: true,
       toast: null,
+      syncDown: false,
       renamingProfileId: null,
       profileTab: "mods",
       configPath: null,

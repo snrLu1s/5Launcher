@@ -18,6 +18,7 @@ import { runJob } from "../lib/jobs";
 import { afterSync, useAccount, useSyncUi } from "../lib/sync";
 import { useUi } from "../stores/ui";
 import { AuthButtons } from "../components/AuthButtons";
+import { SyncDownNote } from "../components/Toast";
 import { UserAvatar, useAccountDialog } from "../components/AccountDialog";
 import { useProviders } from "../lib/auth";
 
@@ -49,7 +50,9 @@ export function GroupScreen() {
   const groups = account.data.groups;
   const current = groups.find((group) => group.id === selected) ?? groups[0];
   return (
-    <div className="flex h-full animate-enter">
+    <div className="flex h-full animate-enter flex-col">
+      <SyncDownNote />
+      <div className="flex min-h-0 flex-1">
       <aside className="flex w-72 shrink-0 flex-col border-r border-line">
         <AccountCard account={account.data} />
         <div className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
@@ -75,6 +78,7 @@ export function GroupScreen() {
           <EmptyState icon={UsersRound} title={t("group.noGroups")} hint={t("group.noGroupsHint")} />
         )}
       </section>
+      </div>
     </div>
   );
 }
@@ -83,10 +87,8 @@ function SignIn() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const report = useReport();
-  const [nickname, setNickname] = useState("");
   const [code, setCode] = useState("");
   const done = (account: Account) => queryClient.setQueryData(["account"], account);
-  const register = useMutation({ mutationFn: () => syncApi.register(nickname.trim()), onSuccess: done, onError: report });
   const providers = useProviders();
   const claim = useMutation({ mutationFn: () => syncApi.claimLink(code.trim()), onSuccess: done, onError: report });
 
@@ -98,12 +100,7 @@ function SignIn() {
         {providers.isPending ? null : providers.data?.length ? (
           <AuthButtons providers={providers.data} />
         ) : (
-        <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), nickname.trim() && register.mutate())}>
-          <input className={inputClass} value={nickname} maxLength={32} placeholder={t("group.nickname")} onChange={(e) => setNickname(e.target.value)} />
-          <Button type="submit" variant="primary" disabled={!nickname.trim() || register.isPending}>
-            {t("group.start")}
-          </Button>
-        </form>
+          <p className="text-sm text-ink-dim">{t("errors.syncDownNote")}</p>
         )}
       </Card>
       <Card className="p-5">
@@ -259,7 +256,7 @@ function JoinOrCreate({ initialCode, onDone }: { initialCode: string | null; onD
 
 function GroupPanel({ groupId, account }: { groupId: string; account: Account }) {
   const { t } = useTranslation();
-  const details = useQuery({ queryKey: ["group", groupId], queryFn: () => syncApi.group(groupId), refetchInterval: 60_000 });
+  const details = useQuery({ queryKey: ["group", groupId], queryFn: () => syncApi.group(groupId), refetchInterval: 5 * 60_000 });
   if (details.isPending) {
     return (
       <div className="p-6">
@@ -489,7 +486,7 @@ function MembersCard({ details, account }: { details: GroupDetails; account: Acc
   const queryClient = useQueryClient();
   const report = useReport();
   const { group } = details;
-  const presence = useQuery({ queryKey: ["presence", group.id], queryFn: () => syncApi.presence(group.id), refetchInterval: 30_000 });
+  const presence = useQuery({ queryKey: ["presence", group.id], queryFn: () => syncApi.presence(group.id), staleTime: 60_000, refetchInterval: 5 * 60_000 });
   const byUser = new Map((presence.data ?? []).map((state) => [state.userId, state]));
   const rank = { owner: 2, admin: 1, member: 0 } as const;
 
@@ -610,7 +607,7 @@ function ProposalsCard({ groupId, profileId, canEdit }: { groupId: string; profi
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const report = useReport();
-  const proposals = useQuery({ queryKey: ["proposals", groupId], queryFn: () => syncApi.proposals(groupId), refetchInterval: 60_000 });
+  const proposals = useQuery({ queryKey: ["proposals", groupId], queryFn: () => syncApi.proposals(groupId), refetchInterval: 5 * 60_000 });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["proposals", groupId] });
 
   const vote = async (proposal: Proposal, value: -1 | 1) => {

@@ -68,7 +68,7 @@ async function signIn(provider: "telegram" | "discord", token?: string) {
 }
 
 beforeEach(() => {
-  env = { DB: createD1(), TELEGRAM_CLIENT_ID: "777", TELEGRAM_CLIENT_SECRET: "tg-secret", DISCORD_CLIENT_ID: "555", DISCORD_CLIENT_SECRET: "ds-secret" };
+  env = { DB: createD1(), ALLOW_NICKNAME_SIGNUP: "1", TELEGRAM_CLIENT_ID: "777", TELEGRAM_CLIENT_SECRET: "tg-secret", DISCORD_CLIENT_ID: "555", DISCORD_CLIENT_SECRET: "ds-secret" };
   resetKeys();
 });
 
@@ -115,7 +115,7 @@ describe("sign-in with Telegram and Discord", () => {
   });
 
   it("links a provider to an old nickname account and keeps its groups", async () => {
-    const old = (await call("POST", "/v1/devices", undefined, { nickname: "Lu1s" })).body;
+    const old = (await call("POST", "/v1/devices", undefined, { nickname: "Oldtimer" })).body;
     await call("POST", "/v1/groups", old.token, { name: "Crew" });
     fakeDiscord("7", "Luis");
     const { poll } = await signIn("discord", old.token);

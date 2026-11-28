@@ -12,7 +12,8 @@ import { errorText, isCancelled } from "./errors";
 import { beat } from "./feed";
 import { runJob } from "./jobs";
 
-const HEARTBEAT_MS = 60_000;
+/** Idle in the launcher; while the game runs, lib/game.ts beats more often so lobbies show up quickly. */
+const HEARTBEAT_MS = 150_000;
 const CHECK_MS = 5 * 60_000;
 
 /** After the bound profile changed: re-read everything derived from it and tell the group right away. */
@@ -116,13 +117,4 @@ export function useSyncBackground() {
     };
     // Re-run only when the set of groups changes, not on every account refetch.
   }, [groupIds]);
-}
-
-export function diffCounts(status: { diff: SyncStatus["diff"]; configChanges: string[] }) {
-  return {
-    added: status.diff.added.length,
-    removed: status.diff.removed.length,
-    updated: status.diff.updated.length + status.diff.toggled.length,
-    configs: status.configChanges.length,
-  };
 }

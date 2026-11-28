@@ -7,6 +7,8 @@ import { identify, LOGIN_SECONDS, provider, providers, resultPage, startLogin, t
 
 export interface Env extends OAuthEnv {
   DB: D1Database;
+  /** Accounts made from just a nickname; off in production, where sign-in goes through Telegram or Discord. */
+  ALLOW_NICKNAME_SIGNUP?: string;
 }
 
 type Role = "owner" | "admin" | "member";
@@ -25,7 +27,13 @@ interface Context {
 
 type Handler = (context: Context) => Promise<Response>;
 
-const ONLINE_SECONDS = 150;
+/**
+ * Presence is the busiest thing the server does, so it is kept cheap: the launcher reports every
+ * couple of minutes (more often while playing), the row is only rewritten when something changed or
+ * it is about to go stale, and the answer carries the group's presence so nobody has to ask again.
+ */
+const ONLINE_SECONDS = 400;
+const PRESENCE_REFRESH_SECONDS = 300;
 const LINK_CODE_SECONDS = 10 * 60;
 const HISTORY_LIMIT = 20;
 const FEED_PAGE = 30;
@@ -51,7 +59,7 @@ async function rateLimit(env: Env, key: string, limit: number, windowSeconds = 6
   if ((row?.count ?? 0) > limit) throw new ApiError(429, "rate_limited", "Too many requests, try again in a minute.");
 }
 
-async function authenticate({ request, env }: Context): Promise<Caller> {
+async function authenticate({ request, env }: Context, limited = true): Promise<Caller> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) throw new ApiError(401, "unauthorized", "Sign-in required.");
@@ -59,7 +67,7 @@ async function authenticate({ request, env }: Context): Promise<Caller> {
     .bind(await sha256(token))
     .first<{ id: string; user_id: string }>();
   if (!device) throw new ApiError(401, "unauthorized", "This device is not registered.");
-  if (request.method !== "GET") await rateLimit(env, `device:${device.id}`, 60);
+  if (limited && request.method !== "GET") await rateLimit(env, `device:${device.id}`, 60);
   return { userId: device.user_id, deviceId: device.id };
 }
 
@@ -87,6 +95,9 @@ async function issueDevice(env: Env, userId: string) {
 }
 
 const register: Handler = async ({ request, env }) => {
+  if (env.ALLOW_NICKNAME_SIGNUP !== "1") {
+    throw new ApiError(410, "gone", "Sign in with Telegram or Discord: update 5Launcher to the latest version.");
+  }
   await rateLimit(env, `register:${clientIp(request)}`, 10, 3600);
   const body = await readJson<{ nickname?: unknown }>(request);
   const nickname = text(body.nickname, "nickname", { max: 32 });
@@ -389,7 +400,8 @@ const publishRevision: Handler = async (context) => {
 };
 
 const putPresence: Handler = async (context) => {
-  const caller = await authenticate(context);
+  // No rate-limit row here: a heartbeat that changes nothing must not cost a write either.
+  const caller = await authenticate(context, false);
   const groupId = context.params.group;
   await membership(context.env, groupId, caller.userId);
   const body = await readJson<{ status?: unknown; lock?: unknown; seenEvent?: unknown; lobby?: unknown }>(context.request);
@@ -400,11 +412,18 @@ const putPresence: Handler = async (context) => {
   await context.env.DB.prepare(
     `INSERT INTO presence (group_id, user_id, status, lock_hash, mods_json, updated_at, lobby_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT(group_id, user_id) DO UPDATE SET status = excluded.status, lock_hash = excluded.lock_hash,
-       mods_json = excluded.mods_json, updated_at = excluded.updated_at, lobby_json = excluded.lobby_json`,
+       mods_json = excluded.mods_json, updated_at = excluded.updated_at, lobby_json = excluded.lobby_json
+     WHERE presence.status != excluded.status OR presence.lock_hash != excluded.lock_hash
+       OR presence.lobby_json IS NOT excluded.lobby_json OR presence.updated_at < excluded.updated_at - ?8`,
   )
-    .bind(groupId, caller.userId, status, lock.hash, JSON.stringify(mods), now(), lobby ? JSON.stringify(lobby) : null)
+    .bind(groupId, caller.userId, status, lock.hash, JSON.stringify(mods), now(), lobby ? JSON.stringify(lobby) : null, PRESENCE_REFRESH_SECONDS)
     .run();
-  return json(await feedState(context.env, groupId, caller.userId, body.seenEvent));
+  const [feed, presence, group] = await Promise.all([
+    feedState(context.env, groupId, caller.userId, body.seenEvent),
+    presenceOf(context.env, groupId),
+    context.env.DB.prepare("SELECT current_rev AS rev FROM groups WHERE id = ?1").bind(groupId).first<{ rev: number }>(),
+  ]);
+  return json({ ...feed, rev: group?.rev ?? 0, presence });
 };
 
 /** Unread = events by others after the last one this device has shown. Older clients send nothing. */
@@ -450,21 +469,88 @@ function lobbyOf(input: unknown) {
   };
 }
 
-const getPresence: Handler = async (context) => {
-  const caller = await authenticate(context);
-  await membership(context.env, context.params.group, caller.userId);
-  const rows = await context.env.DB.prepare(
+async function presenceOf(env: Env, groupId: string) {
+  const rows = await env.DB.prepare(
     `SELECT p.user_id AS userId, u.nickname, p.status, p.lock_hash AS lockHash, p.mods_json, p.lobby_json, p.updated_at AS updatedAt
      FROM presence p JOIN users u ON u.id = p.user_id WHERE p.group_id = ?1`,
   )
-    .bind(context.params.group)
+    .bind(groupId)
     .all<{ userId: string; nickname: string; status: string; lockHash: string; mods_json: string; lobby_json: string | null; updatedAt: number }>();
-  return json(
-    rows.results.map(({ mods_json, lobby_json, ...row }) => {
-      const online = now() - row.updatedAt <= ONLINE_SECONDS;
-      return { ...row, online, mods: JSON.parse(mods_json), lobby: online && lobby_json ? JSON.parse(lobby_json) : null };
-    }),
+  return rows.results.map(({ mods_json, lobby_json, ...row }) => {
+    const online = now() - row.updatedAt <= ONLINE_SECONDS;
+    return { ...row, online, mods: JSON.parse(mods_json), lobby: online && lobby_json ? JSON.parse(lobby_json) : null };
+  });
+}
+
+const getPresence: Handler = async (context) => {
+  const caller = await authenticate(context);
+  await membership(context.env, context.params.group, caller.userId);
+  return json(await presenceOf(context.env, context.params.group));
+};
+
+/**
+ * Deletes the caller and everything that is theirs. A group they own passes to the longest-standing
+ * admin, or member, or goes away with them when they were alone in it. History rows other people
+ * still need (a published build, a proposal) keep pointing at an anonymous "deleted" user.
+ */
+const deleteMe: Handler = async (context) => {
+  const caller = await authenticate(context);
+  const { DB } = context.env;
+  const userId = caller.userId;
+  const owned = await DB.prepare("SELECT id FROM groups WHERE owner_id = ?1").bind(userId).all<{ id: string }>();
+  for (const { id } of owned.results) {
+    const heir = await DB.prepare(
+      `SELECT user_id AS userId FROM members WHERE group_id = ?1 AND user_id != ?2
+       ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, joined_at LIMIT 1`,
+    )
+      .bind(id, userId)
+      .first<{ userId: string }>();
+    if (heir) {
+      await DB.batch([
+        DB.prepare("UPDATE groups SET owner_id = ?1 WHERE id = ?2").bind(heir.userId, id),
+        DB.prepare("UPDATE members SET role = 'owner' WHERE group_id = ?1 AND user_id = ?2").bind(id, heir.userId),
+      ]);
+    } else {
+      await DB.batch(
+        [
+          "DELETE FROM votes WHERE proposal_id IN (SELECT id FROM proposals WHERE group_id = ?1)",
+          "DELETE FROM proposals WHERE group_id = ?1",
+          "DELETE FROM events WHERE group_id = ?1",
+          "DELETE FROM revision_configs WHERE group_id = ?1",
+          "DELETE FROM config_blobs WHERE group_id = ?1",
+          "DELETE FROM revisions WHERE group_id = ?1",
+          "DELETE FROM presence WHERE group_id = ?1",
+          "DELETE FROM playtime WHERE group_id = ?1",
+          "DELETE FROM members WHERE group_id = ?1",
+          "DELETE FROM groups WHERE id = ?1",
+        ].map((sql) => DB.prepare(sql).bind(id)),
+      );
+    }
+  }
+  await DB.batch(
+    [
+      "DELETE FROM votes WHERE user_id = ?1",
+      "DELETE FROM events WHERE actor_id = ?1",
+      "DELETE FROM presence WHERE user_id = ?1",
+      "DELETE FROM playtime WHERE user_id = ?1",
+      "DELETE FROM members WHERE user_id = ?1",
+      "DELETE FROM link_codes WHERE user_id = ?1",
+      "DELETE FROM identities WHERE user_id = ?1",
+      "DELETE FROM logins WHERE link_user = ?1",
+      "DELETE FROM devices WHERE user_id = ?1",
+    ].map((sql) => DB.prepare(sql).bind(userId)),
   );
+  const referenced = await DB.prepare(
+    "SELECT EXISTS (SELECT 1 FROM revisions WHERE author_id = ?1) OR EXISTS (SELECT 1 FROM proposals WHERE author_id = ?1) AS still",
+  )
+    .bind(userId)
+    .first<{ still: number }>();
+  if (referenced?.still) {
+    await DB.prepare("UPDATE users SET nickname = 'deleted', avatar = NULL WHERE id = ?1").bind(userId).run();
+  } else {
+    await DB.prepare("DELETE FROM users WHERE id = ?1").bind(userId).run();
+  }
+  return new Response(null, { status: 204 });
 };
 
 async function proposalView(env: Env, groupId: string) {
@@ -711,6 +797,7 @@ const routes: [string, string, Handler][] = [
   ["POST", "/v1/devices/link/claim", claimLinkCode],
   ["GET", "/v1/me", me],
   ["PATCH", "/v1/me", renameMe],
+  ["DELETE", "/v1/me", deleteMe],
   ["POST", "/v1/groups", createGroup],
   ["POST", "/v1/groups/join", joinGroup],
   ["GET", "/v1/groups/:group", getGroup],

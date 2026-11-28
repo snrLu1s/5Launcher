@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { isSyncUnavailable } from "./lib/errors";
 import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "./i18n";
@@ -29,6 +30,10 @@ import { ModsScreen } from "./screens/ModsScreen";
 import { type Screen, useUi } from "./stores/ui";
 
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error) => isSyncUnavailable(error) && useUi.setState({ syncDown: true }),
+    onSuccess: (_data, query) => query.queryKey[0] === "account" && useUi.getState().syncDown && useUi.setState({ syncDown: false }),
+  }),
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } },
 });
 

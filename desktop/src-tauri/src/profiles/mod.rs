@@ -253,12 +253,6 @@ pub fn profile_mods(state: State<'_, AppState>, id: String) -> AppResult<Vec<Pro
         .collect()
 }
 
-#[tauri::command(async)]
-pub fn profile_lock(state: State<'_, AppState>, id: String) -> AppResult<Lock> {
-    require(&state.db, &id)?;
-    Lock::read(&state.paths.profile(&id))
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModPaths {

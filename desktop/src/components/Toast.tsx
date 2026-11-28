@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { CloudOff } from "lucide-react";
 import { Info } from "lucide-react";
 import { useEffect } from "react";
 import { Icon } from "./ui";
@@ -28,5 +30,18 @@ export function Toast() {
       <Icon icon={Info} size={17} className="mt-px text-signal" />
       <span>{toast}</span>
     </button>
+  );
+}
+
+/** Shown instead of a pile of errors while the sync server is out of reach. */
+export function SyncDownNote() {
+  const { t } = useTranslation();
+  const down = useUi((state) => state.syncDown);
+  if (!down) return null;
+  return (
+    <div className="flex items-center gap-2 border-b border-line bg-panel/60 px-4 py-2 text-xs text-ink-dim">
+      <Icon icon={CloudOff} size={14} className="text-ink-faint" />
+      {t("errors.syncDownNote")}
+    </div>
   );
 }

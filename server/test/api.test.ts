@@ -34,7 +34,7 @@ function lock(mods: [string, string, boolean?][]) {
 }
 
 beforeEach(() => {
-  env = { DB: createD1() };
+  env = { DB: createD1(), ALLOW_NICKNAME_SIGNUP: "1" };
 });
 
 describe("devices", () => {

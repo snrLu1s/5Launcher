@@ -13,6 +13,10 @@ export function errorText(error: unknown): string {
   return i18n.exists(key) ? i18n.t(key, { message: error.message }) : i18n.t("errors.unknown", { message: error.message });
 }
 
+export function isSyncUnavailable(error: unknown): boolean {
+  return isAppError(error) && error.code === "sync_unavailable";
+}
+
 export function isCancelled(error: unknown): boolean {
   return isAppError(error) && error.code === "cancelled";
 }

@@ -27,7 +27,7 @@ async function attempt(action: () => Promise<unknown>) {
 
 export function refreshProfiles(queryClient: QueryClient, profileId?: string) {
   queryClient.invalidateQueries({ queryKey: ["profiles"] });
-  for (const key of ["profileMods", "report", "snapshots", "configs", "config"]) {
+  for (const key of ["profileMods", "report", "snapshots", "configs", "config", "cover"]) {
     queryClient.invalidateQueries({ queryKey: profileId ? [key, profileId] : [key] });
   }
 }

@@ -38,6 +38,7 @@ export async function beat(groupId: string, queryClient?: QueryClient) {
   const seen = useFeed.getState().seen[groupId];
   const state = await syncApi.heartbeat(groupId, isPlaying(), seen ?? null);
   if (!state) return;
+  if (state.members) queryClient?.setQueryData(["presence", groupId], state.members);
   if (seen === undefined) {
     useFeed.getState().markSeen(groupId, state.latestEvent);
     return;

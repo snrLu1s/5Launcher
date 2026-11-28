@@ -35,7 +35,7 @@ async function reportCrash(profileId: string) {
   }
 }
 
-const TICK_SECONDS = 15;
+const TICK_SECONDS = 45;
 /** Seconds of the current run spent in a lobby with members of the profile's group. */
 let together = 0;
 

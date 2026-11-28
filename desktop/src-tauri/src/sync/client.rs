@@ -32,16 +32,23 @@ impl SyncClient<'_> {
         if let Some(body) = body {
             request = request.json(body);
         }
-        let response = request.send().await?;
+        let response = request.send().await.map_err(|err| {
+            tracing::warn!(%err, "sync server unreachable");
+            AppError::Sync(SyncErrorKind::Unavailable, "The sync server cannot be reached right now.".into())
+        })?;
         let status = response.status();
         if status == StatusCode::NO_CONTENT {
             return Ok(None);
         }
         if !status.is_success() {
             let text = response.text().await.unwrap_or_default();
-            let error = serde_json::from_str::<ServerError>(&text)
-                .unwrap_or(ServerError { code: "internal".into(), message: format!("Sync server answered {status}") });
-            return Err(AppError::Sync(SyncErrorKind::from_server(&error.code), error.message));
+            // Cloudflare answers a spent quota or an outage with its own page, not our JSON.
+            let Ok(error) = serde_json::from_str::<ServerError>(&text) else {
+                tracing::warn!(%status, "sync server unavailable");
+                return Err(AppError::Sync(SyncErrorKind::Unavailable, format!("The sync server answered {status}.")));
+            };
+            let kind = if status.is_server_error() { SyncErrorKind::Unavailable } else { SyncErrorKind::from_server(&error.code) };
+            return Err(AppError::Sync(kind, error.message));
         }
         Ok(Some(response.json().await?))
     }

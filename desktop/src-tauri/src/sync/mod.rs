@@ -225,13 +225,6 @@ pub async fn sync_account(state: State<'_, AppState>) -> AppResult<Option<Accoun
     }
 }
 
-#[tauri::command]
-pub async fn sync_register(state: State<'_, AppState>, nickname: String) -> AppResult<Account> {
-    let grant: DeviceGrant = client(&state, false)?.post("/v1/devices", &json!({ "nickname": nickname })).await?;
-    store_token(&state, &grant.token)?;
-    client(&state, true)?.get("/v1/me").await?.ok_or_else(|| AppError::Other("Empty response".into()))
-}
-
 #[derive(Serialize, Deserialize)]
 pub struct Providers {
     providers: Vec<String>,
@@ -286,14 +279,6 @@ pub async fn sync_update_profile(state: State<'_, AppState>, nickname: Option<St
         .ok_or_else(|| AppError::Other("Empty response".into()))
 }
 
-#[tauri::command]
-pub async fn sync_rename(state: State<'_, AppState>, nickname: String) -> AppResult<Account> {
-    client(&state, true)?
-        .send(Method::PATCH, "/v1/me", Some(&json!({ "nickname": nickname })))
-        .await?
-        .ok_or_else(|| AppError::Other("Empty response".into()))
-}
-
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkCode {
@@ -311,6 +296,13 @@ pub async fn sync_claim_link(state: State<'_, AppState>, code: String) -> AppRes
     let grant: DeviceGrant = client(&state, false)?.post("/v1/devices/link/claim", &json!({ "code": code })).await?;
     store_token(&state, &grant.token)?;
     client(&state, true)?.get("/v1/me").await?.ok_or_else(|| AppError::Other("Empty response".into()))
+}
+
+/// Deletes the account and all of its data on the server, then forgets it here.
+#[tauri::command]
+pub async fn sync_delete_account(state: State<'_, AppState>) -> AppResult<()> {
+    client(&state, true)?.send::<serde_json::Value, serde::de::IgnoredAny>(Method::DELETE, "/v1/me", None).await?;
+    state.db.remove_setting(TOKEN_KEY)
 }
 
 #[tauri::command(async)]
@@ -542,11 +534,62 @@ pub async fn sync_history(state: State<'_, AppState>, group_id: String) -> AppRe
     Ok(client(&state, true)?.get(&format!("/v1/groups/{group_id}/revisions")).await?.unwrap_or_default())
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedState {
     pub latest_event: i64,
     pub unread: i64,
+    /// The group's presence, which newer servers send along so it need not be asked for separately.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<Vec<MemberState>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Heartbeat {
+    latest_event: i64,
+    unread: i64,
+    #[serde(default)]
+    rev: Option<i64>,
+    #[serde(default)]
+    presence: Option<Vec<PresenceEntry>>,
+}
+
+/// The latest build per group, kept until the group's revision moves on, so presence checks
+/// do not fetch the same build again and again.
+static BUILDS: std::sync::Mutex<Option<std::collections::HashMap<String, Revision>>> = std::sync::Mutex::new(None);
+
+async fn latest_known(state: &AppState, group_id: &str, rev: Option<i64>) -> AppResult<Option<Revision>> {
+    if let Some(rev) = rev {
+        let cached = BUILDS.lock().unwrap().as_ref().and_then(|builds| builds.get(group_id).cloned());
+        if let Some(found) = cached.filter(|found| found.rev == rev) {
+            return Ok(Some(found));
+        }
+    }
+    let fetched = latest(state, group_id).await?;
+    if let Some(found) = &fetched {
+        BUILDS.lock().unwrap().get_or_insert_with(std::collections::HashMap::new).insert(group_id.to_string(), found.clone());
+    }
+    Ok(fetched)
+}
+
+fn member_states(entries: Vec<PresenceEntry>, build: Option<&Lock>) -> Vec<MemberState> {
+    entries
+        .into_iter()
+        .map(|entry| {
+            let found = build.map(|lock| mismatches(lock, &entry.mods)).unwrap_or_default();
+            MemberState {
+                matches_build: build.is_none_or(|lock| lock.hash == entry.lock_hash || found.is_empty()),
+                user_id: entry.user_id,
+                nickname: entry.nickname,
+                status: entry.status,
+                online: entry.online,
+                updated_at: entry.updated_at,
+                mismatches: found,
+                lobby: entry.lobby,
+            }
+        })
+        .collect()
 }
 
 /// `seen_event` is the newest feed event this device has shown; the answer says how many came after it.
@@ -564,7 +607,17 @@ pub async fn sync_heartbeat(
         json!({ "id": lobby.id, "host": lobby.host, "joinable": lobby.joinable, "inRound": lobby.in_round, "members": lobby.members, "max": lobby.max })
     });
     let body = json!({ "status": status, "lock": lock, "seenEvent": seen_event, "lobby": lobby });
-    client(&state, true)?.send(Method::PUT, &format!("/v1/groups/{group_id}/presence"), Some(&body)).await
+    let Some(beat): Option<Heartbeat> = client(&state, true)?.send(Method::PUT, &format!("/v1/groups/{group_id}/presence"), Some(&body)).await? else {
+        return Ok(None);
+    };
+    let members = match beat.presence {
+        Some(entries) => {
+            let build = latest_known(&state, &group_id, beat.rev).await?;
+            Some(member_states(entries, build.as_ref().map(|found| &found.lock)))
+        }
+        None => None,
+    };
+    Ok(Some(FeedState { latest_event: beat.latest_event, unread: beat.unread, members }))
 }
 
 /// One page of the group feed, newest first. Events are passed through as the server shapes them.
@@ -623,23 +676,8 @@ pub fn mismatches(build: &Lock, theirs: &[PresenceMod]) -> Vec<Mismatch> {
 #[tauri::command]
 pub async fn sync_presence(state: State<'_, AppState>, group_id: String) -> AppResult<Vec<MemberState>> {
     let entries: Vec<PresenceEntry> = client(&state, true)?.get(&format!("/v1/groups/{group_id}/presence")).await?.unwrap_or_default();
-    let build = latest(&state, &group_id).await?.map(|r| r.lock);
-    Ok(entries
-        .into_iter()
-        .map(|entry| {
-            let found = build.as_ref().map(|lock| mismatches(lock, &entry.mods)).unwrap_or_default();
-            MemberState {
-                matches_build: build.as_ref().is_none_or(|lock| lock.hash == entry.lock_hash || found.is_empty()),
-                user_id: entry.user_id,
-                nickname: entry.nickname,
-                status: entry.status,
-                online: entry.online,
-                updated_at: entry.updated_at,
-                mismatches: found,
-                lobby: entry.lobby,
-            }
-        })
-        .collect())
+    let build = latest_known(&state, &group_id, None).await?;
+    Ok(member_states(entries, build.as_ref().map(|found| &found.lock)))
 }
 
 #[tauri::command]

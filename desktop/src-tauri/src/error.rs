@@ -108,6 +108,8 @@ pub enum SyncErrorKind {
     TooLarge,
     Invalid,
     Server,
+    /// The server is out of reach or over its free quota; everything local keeps working.
+    Unavailable,
 }
 
 impl SyncErrorKind {
@@ -133,6 +135,7 @@ impl SyncErrorKind {
             Self::Conflict => "sync_conflict",
             Self::RateLimited => "sync_rate_limited",
             Self::TooLarge => "sync_too_large",
+            Self::Unavailable => "sync_unavailable",
             Self::Invalid => "sync_invalid",
             Self::Server => "sync_server",
         }

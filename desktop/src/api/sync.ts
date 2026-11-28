@@ -14,8 +14,6 @@ import type {
 
 export const syncApi = {
   account: () => invoke<Account | null>("sync_account"),
-  register: (nickname: string) => invoke<Account>("sync_register", { nickname }),
-  rename: (nickname: string) => invoke<Account>("sync_rename", { nickname }),
   updateProfile: (nickname: string | null, avatar: string | null) => invoke<Account>("sync_update_profile", { nickname, avatar }),
   linkCode: () => invoke<{ code: string; expiresAt: number }>("sync_link_code"),
   claimLink: (code: string) => invoke<Account>("sync_claim_link", { code }),
@@ -36,7 +34,8 @@ export const syncApi = {
   history: (groupId: string) => invoke<HistoryItem[]>("sync_history", { groupId }),
 
   heartbeat: (groupId: string, playing: boolean, seenEvent: number | null) =>
-    invoke<{ latestEvent: number; unread: number } | null>("sync_heartbeat", { groupId, playing, seenEvent }),
+    invoke<{ latestEvent: number; unread: number; members?: MemberState[] } | null>("sync_heartbeat", { groupId, playing, seenEvent }),
+  deleteAccount: () => invoke<void>("sync_delete_account"),
   events: (groupId: string, before: number | null) => invoke<GroupEvent[]>("sync_events", { groupId, before }),
   addPlaytime: (groupId: string, seconds: number, together: number) => invoke<void>("sync_add_playtime", { groupId, seconds, together }),
   playtime: (groupId: string) => invoke<MemberPlaytime[]>("sync_playtime", { groupId }),
