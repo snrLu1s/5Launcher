@@ -41,7 +41,7 @@ jobs:
             echo "body<<EOF"
             cat docs/release-notes.md
             echo
-            echo "Как установить и вступить в группу: https://github.com/snrLu1s/5Launcher/blob/main/docs/FRIENDS.md"
+            echo "Install and join a group: https://github.com/snrLu1s/5Launcher#install"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
