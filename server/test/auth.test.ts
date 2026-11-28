@@ -24,10 +24,16 @@ const b64url = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const encode = (value: object) => b64url(new TextEncoder().encode(JSON.stringify(value)));
 
+const rsaPair = async () =>
+  (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+
 /** A stand-in for Telegram: its own RSA key, a token endpoint that signs an ID token, and the JWKS. */
 async function fakeTelegram(subject: string, name: string, keyPair?: CryptoKeyPair) {
-  const keys = keyPair ?? (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]));
-  const published = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const keys = keyPair ?? (await rsaPair());
+  const published = await rsaPair();
   const jwk = { ...(await crypto.subtle.exportKey("jwk", keyPair ? published.publicKey : keys.publicKey)), kid: "k1" };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url.endsWith("/jwks.json")) return Response.json({ keys: [jwk] });
@@ -101,7 +107,7 @@ describe("sign-in with Telegram and Discord", () => {
   });
 
   it("rejects a Telegram token signed by someone else", async () => {
-    const forger = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+    const forger = await rsaPair();
     await fakeTelegram("1001", "Kira", forger);
     const { page, poll } = await signIn("telegram");
     expect(page.status).toBe(400);
