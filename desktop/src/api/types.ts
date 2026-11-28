@@ -258,6 +258,8 @@ export interface GroupSummary {
 export interface Account {
   userId: string;
   nickname: string;
+  avatar?: string | null;
+  identities?: { provider: "telegram" | "discord"; name: string }[];
   groups: GroupSummary[];
 }
 

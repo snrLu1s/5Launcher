@@ -3,8 +3,9 @@ import { inviteCode, newId, randomToken, sha256 } from "./crypto";
 import { ApiError, badRequest, errorResponse, forbidden, json, notFound, now, readJson, text } from "./http";
 import { diffBuilds, logEvent } from "./events";
 import { validateLock, type Lock } from "./lock";
+import { identify, LOGIN_SECONDS, provider, providers, resultPage, startLogin, type OAuthEnv } from "./oauth";
 
-export interface Env {
+export interface Env extends OAuthEnv {
   DB: D1Database;
 }
 
@@ -96,15 +97,18 @@ const register: Handler = async ({ request, env }) => {
 };
 
 async function profileOf(env: Env, userId: string) {
-  const user = await env.DB.prepare("SELECT id, nickname FROM users WHERE id = ?1").bind(userId).first<{ id: string; nickname: string }>();
+  const user = await env.DB.prepare("SELECT id, nickname, avatar FROM users WHERE id = ?1")
+    .bind(userId)
+    .first<{ id: string; nickname: string; avatar: string | null }>();
   if (!user) throw notFound();
+  const linked = await env.DB.prepare("SELECT provider, name FROM identities WHERE user_id = ?1 ORDER BY provider").bind(userId).all<{ provider: string; name: string }>();
   const groups = await env.DB.prepare(
     `SELECT g.id, g.name, m.role, g.current_rev AS rev FROM members m JOIN groups g ON g.id = m.group_id
      WHERE m.user_id = ?1 ORDER BY g.name`,
   )
     .bind(userId)
     .all();
-  return { userId: user.id, nickname: user.nickname, groups: groups.results };
+  return { userId: user.id, nickname: user.nickname, avatar: user.avatar, identities: linked.results, groups: groups.results };
 }
 
 const me: Handler = async (context) => {
@@ -574,8 +578,110 @@ const getPlaytime: Handler = async (context) => {
   return json(rows.results);
 };
 
+const authProviders: Handler = async ({ env }) => json({ providers: providers(env) });
+
+/** Optional sign-in: with a device token the new identity is linked to that account instead. */
+async function optionalCaller(context: Context): Promise<Caller | null> {
+  return context.request.headers.get("authorization") ? authenticate(context) : null;
+}
+
+const startAuth: Handler = async (context) => {
+  const { request, env, url } = context;
+  await rateLimit(env, `auth:${clientIp(request)}`, 30, 3600);
+  const body = await readJson<{ provider?: unknown }>(request);
+  const which = provider(body.provider, env);
+  const caller = await optionalCaller(context);
+  const login = await startLogin(env, which, url.origin);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM logins WHERE created_at < ?1").bind(now() - LOGIN_SECONDS),
+    env.DB.prepare("INSERT INTO logins (id, state, provider, verifier, link_user, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(
+      login.id,
+      login.state,
+      which,
+      login.verifier,
+      caller?.userId ?? null,
+      now(),
+    ),
+  ]);
+  return json({ loginId: login.id, url: login.url, expiresAt: now() + LOGIN_SECONDS });
+};
+
+const ALREADY_LINKED = "Этот аккаунт уже привязан к другому профилю 5Launcher.";
+
+const authCallback: Handler = async ({ env, url, params }) => {
+  const which = params.provider === "telegram" || params.provider === "discord" ? params.provider : null;
+  const state = url.searchParams.get("state") ?? "";
+  const login = which
+    ? await env.DB.prepare("SELECT id, verifier, link_user AS linkUser, created_at AS createdAt, status FROM logins WHERE state = ?1 AND provider = ?2")
+        .bind(state, which)
+        .first<{ id: string; verifier: string; linkUser: string | null; createdAt: number; status: string }>()
+    : null;
+  if (!which || !login || login.status !== "pending" || login.createdAt < now() - LOGIN_SECONDS) {
+    return resultPage(false, "Ссылка для входа устарела. Начните вход в 5Launcher заново.");
+  }
+  const fail = async (message: string) => {
+    await env.DB.prepare("UPDATE logins SET status = 'failed', message = ?1 WHERE id = ?2").bind(message, login.id).run();
+    return resultPage(false, message);
+  };
+  const code = url.searchParams.get("code");
+  if (!code) return fail("Вход отменён.");
+
+  let identity;
+  try {
+    identity = await identify(env, which, code, login.verifier, url.origin);
+  } catch (error) {
+    return fail(error instanceof ApiError ? error.message : "Провайдер не ответил. Попробуйте ещё раз.");
+  }
+  const owner = await env.DB.prepare("SELECT user_id AS userId FROM identities WHERE provider = ?1 AND subject = ?2")
+    .bind(which, identity.subject)
+    .first<{ userId: string }>();
+
+  let userId: string;
+  let token: string | null = null;
+  if (login.linkUser) {
+    if (owner && owner.userId !== login.linkUser) return fail(ALREADY_LINKED);
+    userId = login.linkUser;
+  } else if (owner) {
+    userId = owner.userId;
+  } else {
+    userId = newId();
+    await env.DB.prepare("INSERT INTO users (id, nickname, created_at, avatar) VALUES (?1, ?2, ?3, ?4)")
+      .bind(userId, identity.name.slice(0, 32), now(), identity.avatar)
+      .run();
+  }
+  if (!login.linkUser) token = (await issueDevice(env, userId)).token;
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO identities (provider, subject, user_id, name, avatar, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT(provider, subject) DO UPDATE SET name = excluded.name, avatar = excluded.avatar`,
+    ).bind(which, identity.subject, userId, identity.name, identity.avatar, now()),
+    env.DB.prepare("UPDATE users SET avatar = COALESCE(?1, avatar) WHERE id = ?2").bind(identity.avatar, userId),
+    env.DB.prepare("UPDATE logins SET status = 'done', token = ?1 WHERE id = ?2").bind(token, login.id),
+  ]);
+  return resultPage(true, "Можно вернуться в 5Launcher — вход уже выполнен.");
+};
+
+/** The launcher asks until the browser half is done; a finished login hands its token over once. */
+const pollAuth: Handler = async ({ request, env }) => {
+  await rateLimit(env, `poll:${clientIp(request)}`, 120);
+  const body = await readJson<{ loginId?: unknown }>(request);
+  const loginId = text(body.loginId, "loginId", { max: 64 });
+  const login = await env.DB.prepare("SELECT status, token, message, link_user AS linkUser, created_at AS createdAt FROM logins WHERE id = ?1")
+    .bind(loginId)
+    .first<{ status: string; token: string | null; message: string | null; linkUser: string | null; createdAt: number }>();
+  if (!login || login.createdAt < now() - LOGIN_SECONDS) return json({ status: "failed", message: "Время на вход вышло. Попробуйте ещё раз." });
+  if (login.status === "pending") return json({ status: "pending" });
+  await env.DB.prepare("DELETE FROM logins WHERE id = ?1").bind(loginId).run();
+  if (login.status === "failed") return json({ status: "failed", message: login.message ?? "Вход не удался." });
+  return json({ status: "done", token: login.token, linked: !!login.linkUser });
+};
+
 const routes: [string, string, Handler][] = [
   ["POST", "/v1/devices", register],
+  ["GET", "/v1/auth/providers", authProviders],
+  ["POST", "/v1/auth/start", startAuth],
+  ["POST", "/v1/auth/poll", pollAuth],
+  ["GET", "/v1/auth/:provider/callback", authCallback],
   ["POST", "/v1/devices/link", createLinkCode],
   ["POST", "/v1/devices/link/claim", claimLinkCode],
   ["GET", "/v1/me", me],

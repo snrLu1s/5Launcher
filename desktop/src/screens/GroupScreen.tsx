@@ -17,6 +17,8 @@ import { formatDateTime, formatDuration } from "../lib/format";
 import { runJob } from "../lib/jobs";
 import { afterSync, useAccount, useSyncUi } from "../lib/sync";
 import { useUi } from "../stores/ui";
+import { AuthButtons } from "../components/AuthButtons";
+import { useProviders } from "../lib/auth";
 
 const inputClass =
   "min-w-0 flex-1 border border-line-bright bg-void px-3 py-2 text-ink outline-none placeholder:text-ink-faint focus:border-signal";
@@ -84,6 +86,7 @@ function SignIn() {
   const [code, setCode] = useState("");
   const done = (account: Account) => queryClient.setQueryData(["account"], account);
   const register = useMutation({ mutationFn: () => syncApi.register(nickname.trim()), onSuccess: done, onError: report });
+  const providers = useProviders();
   const claim = useMutation({ mutationFn: () => syncApi.claimLink(code.trim()), onSuccess: done, onError: report });
 
   return (
@@ -91,12 +94,16 @@ function SignIn() {
       <EmptyState icon={UsersRound} title={t("group.signInTitle")} hint={t("group.signInHint")} />
       <Card className="p-5">
         <SectionTitle icon={UserRound}>{t("group.newAccount")}</SectionTitle>
+        {providers.isPending ? null : providers.data?.length ? (
+          <AuthButtons providers={providers.data} />
+        ) : (
         <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), nickname.trim() && register.mutate())}>
           <input className={inputClass} value={nickname} maxLength={32} placeholder={t("group.nickname")} onChange={(e) => setNickname(e.target.value)} />
           <Button type="submit" variant="primary" disabled={!nickname.trim() || register.isPending}>
             {t("group.start")}
           </Button>
         </form>
+        )}
       </Card>
       <Card className="p-5">
         <SectionTitle icon={Smartphone}>{t("group.linkDevice")}</SectionTitle>
@@ -162,6 +169,15 @@ function AccountCard({ account }: { account: Account }) {
           {t("group.signOut")}
         </Button>
       </div>
+      {!account.identities?.length && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="mb-2 text-xs text-ink-dim">{t("auth.linkShort")}</p>
+          <AuthButtons link />
+        </div>
+      )}
+      {!!account.identities?.length && (
+        <p className="mt-2 text-xs text-ink-faint">{account.identities.map((id) => `${t(`auth.${id.provider}`)}: ${id.name}`).join(" · ")}</p>
+      )}
       {linkCode && (
         <p className="mt-2 text-xs text-ink-dim">
           {t("group.linkCodeHint")} <code className="select-all text-phosphor">{linkCode}</code>

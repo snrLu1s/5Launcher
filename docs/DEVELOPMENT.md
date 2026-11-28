@@ -197,6 +197,20 @@ npx wrangler d1 migrations apply fivelauncher --remote
 npx wrangler deploy
 ```
 
+### Sign-in with Telegram and Discord
+
+Accounts are created through Telegram or Discord: an OAuth authorization-code flow with PKCE that the worker runs (`server/src/oauth.ts`). The launcher asks `POST /v1/auth/start`, opens the returned URL in the browser and polls `POST /v1/auth/poll`; the provider sends the browser to `/v1/auth/<provider>/callback`, where the worker exchanges the code, checks who the user is (Telegram's RS256 ID token against its JWKS; Discord's `/users/@me`) and issues a device token. A device that is already signed in can link a provider to its account the same way, so nickname-only accounts from before keep their groups. A provider shows up in the launcher only when its secrets are set.
+
+Telegram: in @BotFather pick the bot → Login Widget → Allowed URLs, add `https://fivelauncher-sync.5launcher-server.workers.dev/v1/auth/telegram/callback`, then take the Client ID and Client Secret it shows. Discord: in the Developer Portal → the application → OAuth2, add the redirect `https://fivelauncher-sync.5launcher-server.workers.dev/v1/auth/discord/callback` and copy the Client Secret. Then:
+
+```powershell
+cd server
+npx wrangler secret put TELEGRAM_CLIENT_ID
+npx wrangler secret put TELEGRAM_CLIENT_SECRET
+npx wrangler secret put DISCORD_CLIENT_ID
+npx wrangler secret put DISCORD_CLIENT_SECRET
+```
+
 Server tests run on an in-memory D1 stand-in built on `node:sqlite`. They include a cross-check of the build hash against the Rust implementation:
 
 ```powershell

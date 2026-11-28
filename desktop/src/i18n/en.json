@@ -638,5 +638,20 @@
   "cover": {
     "change": "Change cover…",
     "reset": "Back to automatic cover"
+  },
+  "auth": {
+    "telegram": "Telegram",
+    "discord": "Discord",
+    "signInWith": "Sign in with {{provider}}",
+    "linkWith": "Link {{provider}}",
+    "waiting": "Finish signing in to {{provider}} in your browser; the launcher is waiting.",
+    "failed": "Sign-in failed.",
+    "timeout": "Sign-in timed out. Try again.",
+    "welcome": "Signed in as {{name}}",
+    "linked": "{{provider}} linked — your groups are kept",
+    "linkTitle": "Link Telegram or Discord",
+    "linkHint": "The account “{{name}}” was made with just a nickname. Link Telegram or Discord to sign in on a new PC in two clicks, keeping your groups and history.",
+    "linkShort": "Link Telegram or Discord to sign in on another PC without a code.",
+    "later": "Later"
   }
 }

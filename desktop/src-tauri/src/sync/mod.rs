@@ -32,7 +32,43 @@ pub struct GroupSummary {
 pub struct Account {
     pub user_id: String,
     pub nickname: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
+    /// Telegram or Discord accounts this one signs in with; empty for an old nickname-only account.
+    #[serde(default)]
+    pub identities: Vec<Identity>,
     pub groups: Vec<GroupSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub provider: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthStart {
+    login_id: String,
+    url: String,
+    expires_at: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AuthPoll {
+    status: String,
+    token: Option<String>,
+    message: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum AuthProgress {
+    Pending,
+    Done { account: Account },
+    Failed { message: String },
 }
 
 #[derive(Deserialize)]
@@ -190,6 +226,44 @@ pub async fn sync_register(state: State<'_, AppState>, nickname: String) -> AppR
     let grant: DeviceGrant = client(&state, false)?.post("/v1/devices", &json!({ "nickname": nickname })).await?;
     store_token(&state, &grant.token)?;
     client(&state, true)?.get("/v1/me").await?.ok_or_else(|| AppError::Other("Empty response".into()))
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Providers {
+    providers: Vec<String>,
+}
+
+/// Which sign-in buttons to show; an older server without the endpoint offers none.
+#[tauri::command]
+pub async fn sync_auth_providers(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    match client(&state, false)?.get::<Providers>("/v1/auth/providers").await {
+        Ok(found) => Ok(found.map(|p| p.providers).unwrap_or_default()),
+        Err(AppError::Sync(_, _)) => Ok(Vec::new()),
+        Err(err) => Err(err),
+    }
+}
+
+/// Starts a Telegram or Discord sign-in. With `link` the identity is attached to the account
+/// this device is already signed in to, so its groups stay.
+#[tauri::command]
+pub async fn sync_auth_start(state: State<'_, AppState>, provider: String, link: bool) -> AppResult<AuthStart> {
+    client(&state, link)?.post("/v1/auth/start", &json!({ "provider": provider })).await
+}
+
+#[tauri::command]
+pub async fn sync_auth_poll(state: State<'_, AppState>, login_id: String) -> AppResult<AuthProgress> {
+    let poll: AuthPoll = client(&state, false)?.post("/v1/auth/poll", &json!({ "loginId": login_id })).await?;
+    match poll.status.as_str() {
+        "pending" => Ok(AuthProgress::Pending),
+        "done" => {
+            if let Some(token) = poll.token {
+                store_token(&state, &token)?;
+            }
+            let account = client(&state, true)?.get("/v1/me").await?.ok_or_else(|| AppError::Other("Empty response".into()))?;
+            Ok(AuthProgress::Done { account })
+        }
+        _ => Ok(AuthProgress::Failed { message: poll.message.unwrap_or_default() }),
+    }
 }
 
 #[tauri::command]

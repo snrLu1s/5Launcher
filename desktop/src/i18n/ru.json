@@ -668,5 +668,20 @@
   "cover": {
     "change": "Сменить обложку…",
     "reset": "Вернуть авто-обложку"
+  },
+  "auth": {
+    "telegram": "Telegram",
+    "discord": "Discord",
+    "signInWith": "Войти через {{provider}}",
+    "linkWith": "Привязать {{provider}}",
+    "waiting": "Завершите вход в браузере ({{provider}}), лаунчер ждёт.",
+    "failed": "Вход не удался.",
+    "timeout": "Время на вход вышло. Попробуйте ещё раз.",
+    "welcome": "Вы вошли как {{name}}",
+    "linked": "{{provider}} привязан — группы сохранены",
+    "linkTitle": "Привяжите Telegram или Discord",
+    "linkHint": "Аккаунт «{{name}}» создан по нику. Привяжите Telegram или Discord — тогда на новом ПК вы войдёте за пару кликов, а группы и история останутся.",
+    "linkShort": "Привяжите Telegram или Discord, чтобы войти с другого ПК без кода.",
+    "later": "Позже"
   }
 }

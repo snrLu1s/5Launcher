@@ -8,6 +8,7 @@ import { usePointerLight } from "./lib/pointer";
 import { useThemeSync } from "./lib/theme";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { DropZone } from "./components/DropZone";
+import { LinkPrompt } from "./components/AuthButtons";
 import { ImportDialog } from "./components/ImportDialog";
 import { DialogHost } from "./components/Dialogs";
 import { Header } from "./components/Header";
@@ -100,6 +101,7 @@ function App() {
       <CrashNoticeDialog />
       <UpdateDialog />
       <RepairNoticeDialog />
+      <LinkPrompt />
       <DropZone />
       <DialogHost />
       <ContextMenuHost />
