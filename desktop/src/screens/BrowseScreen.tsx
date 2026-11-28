@@ -99,7 +99,11 @@ export function BrowseScreen() {
   const [category, setCategory] = useState("");
   const [includeDeprecated, setIncludeDeprecated] = useState(false);
   const [hideInstalled, setHideInstalled] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => useUi.getState().browseSelect);
+  // Taken once; cleared after mounting so the next visit opens with nothing selected.
+  useEffect(() => {
+    useUi.setState({ browseSelect: null });
+  }, []);
   const deferredText = useDeferredValue(text);
   const status = useQuery({ queryKey: ["listingStatus"], queryFn: api.listingStatus });
   const categories = useQuery({ queryKey: ["categories"], queryFn: api.packageCategories });

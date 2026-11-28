@@ -40,6 +40,9 @@ import { useUi } from "../stores/ui";
 
 const JUMP_IN = 3;
 const TRENDING = 4;
+/** Libraries trend because everything depends on them; nobody picks one to play with. */
+const TRENDING_POOL = 24;
+const isLibrary = (categories: string[]) => categories.some((category) => /librar/i.test(category));
 const NEW_FOR = 3 * 24 * 3600;
 
 const isNew = (profile: Profile) => !profile.playtime.lastPlayed && Date.now() / 1000 - profile.createdAt < NEW_FOR;
@@ -227,15 +230,16 @@ function Trending() {
   const trending = useQuery({
     queryKey: ["trending"],
     queryFn: () =>
-      api.searchPackages({ text: "", categories: [], sort: "trendingWeek", includeDeprecated: false, includeNsfw: false, offset: 0, limit: TRENDING }),
+      api.searchPackages({ text: "", categories: [], sort: "trendingWeek", includeDeprecated: false, includeNsfw: false, offset: 0, limit: TRENDING_POOL }),
     staleTime: 10 * 60_000,
   });
   const mods = useQuery({ queryKey: ["profileMods", profileId], queryFn: () => api.profileMods(profileId!), enabled: !!profileId });
   const installed = new Set((mods.data ?? []).map((mod) => mod.id.toLowerCase()));
-  const items = trending.data?.items ?? [];
+  const items = (trending.data?.items ?? []).filter((item) => !isLibrary(item.categories) && !item.fullName.startsWith("BepInEx-")).slice(0, TRENDING);
   if (items.length === 0) return null;
 
   const chooseProfile = (fullName: string) => (event: React.MouseEvent) => {
+    event.stopPropagation();
     const ordered = [...profiles].sort((a, b) => Number(b.id === profileId) - Number(a.id === profileId));
     const choices: MenuItem[] = ordered.map((profile) => ({ label: profile.name, onSelect: () => requestInstall(profile.id, [{ id: fullName }]) }));
     useContextMenu.getState().open(event.clientX, event.clientY, choices);
@@ -250,7 +254,14 @@ function Trending() {
       </SectionHead>
       <div className="grid grid-cols-2 gap-1.5 2xl:grid-cols-4">
         {items.map((item) => (
-          <div key={item.fullName} className="glass-card flex items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2">
+          <div
+            key={item.fullName}
+            role="button"
+            tabIndex={0}
+            onClick={() => openBrowse("trendingWeek", item.fullName)}
+            onKeyDown={(event) => event.key === "Enter" && openBrowse("trendingWeek", item.fullName)}
+            className="glass-card flex items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-panel-hover"
+          >
             <ModIcon src={item.icon} size={36} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] font-semibold text-ink">{item.name}</div>
@@ -485,7 +496,7 @@ function LibraryCard({ profile, badges, onOpen, drag }: { profile: Profile; badg
       onClick={() => !drag.moved() && onOpen()}
       onKeyDown={(event) => event.key === "Enter" && onOpen()}
       onContextMenu={menu(profile)}
-      className="glass-card cursor-default touch-none select-none rounded-[var(--radius-md)] p-2 transition-colors hover:bg-panel-hover"
+      className="glass-card touch-none select-none rounded-[var(--radius-md)] p-2 transition-colors hover:bg-panel-hover"
     >
       <ProfileCover profile={profile} size="fill" />
       <div className="mt-1.5 truncate text-[13px] font-semibold text-ink">{profile.name}</div>

@@ -20,7 +20,9 @@ interface UiState {
   configPath: string | null;
   /** The sort Thunderstore opens with, e.g. from "See all" under Trending. */
   browseSort: import("../api/types").SortOrder;
-  openBrowse: (sort: import("../api/types").SortOrder) => void;
+  /** A package to open straight away, e.g. from Trending on Home. */
+  browseSelect: string | null;
+  openBrowse: (sort: import("../api/types").SortOrder, select?: string) => void;
   openConfig: (path: string | null) => void;
   setProfileTab: (tab: ProfileTab) => void;
   setRenamingProfileId: (id: string | null) => void;
@@ -39,7 +41,8 @@ export const useUi = create<UiState>()(
     (set) => ({
       screen: "home",
       browseSort: "popular",
-      openBrowse: (browseSort) => set({ screen: "browse", browseSort }),
+      browseSelect: null,
+      openBrowse: (browseSort, select) => set({ screen: "browse", browseSort, browseSelect: select ?? null }),
       profileId: null,
       scanlines: true,
       theme: "console",

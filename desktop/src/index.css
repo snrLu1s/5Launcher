@@ -635,3 +635,26 @@ body::before {
 :root[data-idle] *::after {
   animation-play-state: paused !important;
 }
+
+/* Anything that reacts to a click shows the hand; disabled controls say so instead. */
+button:not(:disabled),
+[role="button"],
+[role="menuitem"]:not([aria-disabled="true"]),
+[role="tab"],
+[role="switch"],
+a[href],
+select,
+label:has(input[type="checkbox"]),
+input[type="checkbox"],
+input[type="range"],
+summary {
+  cursor: pointer;
+}
+button:disabled,
+[aria-disabled="true"],
+select:disabled {
+  cursor: not-allowed;
+}
+[data-tauri-drag-region] {
+  cursor: default;
+}

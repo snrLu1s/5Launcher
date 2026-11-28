@@ -1,12 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessagesSquare, Send } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { type Provider, cancelSignIn, signIn, useAuth, useProviders } from "../lib/auth";
 import { useAccount } from "../lib/sync";
+import { BRAND_COLORS, BrandIcon } from "./BrandIcons";
 import { Button, DialogTitle, Icon, Modal } from "./ui";
 
-const ICONS = { telegram: Send, discord: MessagesSquare } as const;
-const COLORS = { telegram: "#2aabee", discord: "#7983f5" } as const;
 
 /** "Sign in with Telegram" / "with Discord"; while the browser half runs, the button says so and can be cancelled. */
 export function AuthButtons({ link = false, providers }: { link?: boolean; providers?: Provider[] }) {
@@ -20,16 +19,16 @@ export function AuthButtons({ link = false, providers }: { link?: boolean; provi
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {available.map((provider) => (
-          <Button key={provider} disabled={!!pending} onClick={() => signIn(queryClient, provider, link)} className="min-w-44 justify-start">
-            {pending === provider ? (
-              <Icon icon={Loader2} size={15} className="animate-spin" />
-            ) : (
-              <span style={{ color: COLORS[provider] }}>
-                <Icon icon={ICONS[provider]} size={15} />
-              </span>
-            )}
+          <button
+            key={provider}
+            disabled={!!pending}
+            onClick={() => signIn(queryClient, provider, link)}
+            style={{ background: BRAND_COLORS[provider] }}
+            className="inline-flex h-9 min-w-48 items-center gap-2.5 rounded-[var(--radius-btn)] px-3.5 text-[13px] font-semibold text-white transition-[filter,opacity] hover:brightness-110 active:brightness-95 disabled:opacity-60"
+          >
+            {pending === provider ? <Icon icon={Loader2} size={18} className="animate-spin" /> : <BrandIcon brand={provider} size={18} />}
             {t(link ? "auth.linkWith" : "auth.signInWith", { provider: t(`auth.${provider}`) })}
-          </Button>
+          </button>
         ))}
       </div>
       {pending && (

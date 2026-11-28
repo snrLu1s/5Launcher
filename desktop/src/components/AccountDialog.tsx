@@ -12,6 +12,7 @@ import { errorText } from "../lib/errors";
 import { useAccount } from "../lib/sync";
 import { useUi } from "../stores/ui";
 import { AuthButtons } from "./AuthButtons";
+import { BRAND_COLORS, BrandIcon } from "./BrandIcons";
 import { confirmAction } from "./Dialogs";
 import { Button, DialogTitle, Modal } from "./ui";
 
@@ -158,8 +159,10 @@ function Profile({ account, onClose }: { account: Account; onClose: () => void }
         <ul className="mb-2 space-y-1">
           {linked.map((identity) => (
             <li key={identity.provider} className="flex items-center gap-2 text-sm">
+              <span style={{ color: BRAND_COLORS[identity.provider] }} title={t(`auth.${identity.provider}`)}>
+                <BrandIcon brand={identity.provider} size={16} />
+              </span>
               <UserAvatar name={identity.name} src={identity.avatar} size={20} />
-              <span className="text-ink-dim">{t(`auth.${identity.provider}`)}:</span>
               <span className="text-ink">{identity.name}</span>
             </li>
           ))}
