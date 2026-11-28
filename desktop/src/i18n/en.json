@@ -559,6 +559,7 @@
   "home": {
     "jumpIn": "Jump in",
     "trending": "Trending this week",
+    "historyPending": "History is still being collected",
     "seeAll": "See all",
     "library": "Library",
     "searchProfiles": "Search profiles",

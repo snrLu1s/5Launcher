@@ -1,8 +1,6 @@
-Новое в 5Launcher 0.5.0.
+## 5Launcher 0.5.1
 
-- Вход через Telegram или Discord: кнопка открывает браузер, подтверждаете вход — и вы в лаунчере. Аккаунт по одному нику больше не создаётся; у старых аккаунтов лаунчер один раз предложит привязать Telegram или Discord, группы останутся.
-- Ник внизу боковой панели теперь кнопка: без аккаунта — вход, с аккаунтом — профиль. Там можно сменить ник, поставить свою аватарку, взять её из Telegram или Discord, привязать второй аккаунт и выйти.
-- Аватарки видны друзьям в панели «Друзья» на главной и в группе.
-- В трендах на главной больше нет библиотек, а клик по моду открывает его страницу в Thunderstore.
-- Меню и панели больше не обрезаются при маленьком окне; в узком окне карточка мода ложится поверх списка.
-- Над всем, что нажимается, курсор становится рукой. «Копировать список модов» → «С Markdown».
+- Public release: an English README, MIT license, and clear install, privacy and account-deletion guides.
+- Accounts can be deleted from Settings. The server removes the account, linked sign-in providers, presence, group data and play-time records; local profiles stay on your PC.
+- Sync now uses substantially fewer database writes. If the free sync service is temporarily unavailable, profiles, mods and playing continue locally and the launcher shows one clear status message.
+- The Home screen marks when the seven-day Thunderstore history is still being collected, so total downloads are not mistaken for weekly growth.

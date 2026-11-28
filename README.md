@@ -9,8 +9,6 @@
   <a href="https://github.com/snrLu1s/5Launcher/releases/latest"><b>Download for Windows</b></a>
 </p>
 
-![Home](docs/media/home.jpg)
-
 ## Why another mod manager
 
 r2modman and Gale are good at installing mods. The trouble starts when four people want to play together: someone sends a profile code, someone else has an older version of one mod, a third friend crashes on landing, and half an hour goes into comparing mod lists.

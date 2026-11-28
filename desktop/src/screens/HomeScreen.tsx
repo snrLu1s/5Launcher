@@ -238,6 +238,7 @@ function Trending() {
   const mods = useQuery({ queryKey: ["profileMods", profileId], queryFn: () => api.profileMods(profileId!), enabled: !!profileId });
   const installed = new Set((mods.data ?? []).map((mod) => mod.id.toLowerCase()));
   const items = (trending.data?.items ?? []).filter((item) => !isLibrary(item.categories) && !item.fullName.startsWith("BepInEx-")).slice(0, TRENDING);
+  const historyPending = trending.data?.historyPending ?? false;
   if (items.length === 0) return null;
 
   const chooseProfile = (fullName: string) => (event: React.MouseEvent) => {
@@ -250,6 +251,7 @@ function Trending() {
   return (
     <section>
       <SectionHead title={t("home.trending")}>
+        {historyPending && <span className="text-[11px] text-ink-faint">{t("home.historyPending")}</span>}
         <button className="text-xs text-signal hover:underline" onClick={() => openBrowse("trendingWeek")}>
           {t("home.seeAll")}
         </button>
